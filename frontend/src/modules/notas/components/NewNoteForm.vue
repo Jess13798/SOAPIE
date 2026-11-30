@@ -4,7 +4,7 @@
   <!-- min-h-full: el formulario ocupa al menos toda la altura del modal, así el
        pie con Firmar/Guardar queda siempre abajo (mt-auto) y el contenido no
        "salta" al cambiar de pestaña SOAPIE. -->
-  <div class="flex min-h-full flex-col gap-3 bg-sky-50/80 p-3">
+  <div class="flex min-h-full flex-col gap-0 bg-white">
     <!-- Toast notification -->
     <Transition name="toast">
       <div
@@ -23,6 +23,12 @@
         <span>{{ toast.message }}</span>
       </div>
     </Transition>
+
+    <!-- Turno (automático) y Autoría -->
+    <NoteShiftBar
+      :turno="turnoMostrado"
+      :enfermera="nombreEnfermeraActual"
+    />
 
     <!-- Confirmación de firma -->
     <Teleport to="body">
@@ -74,25 +80,23 @@
       :form="form"
       :read-only="isReadOnly"
       :permite-editar-analisis="true"
-    >
-      <template #after-a>
-        <SoapieCarePlanSelector
-          v-model="planCuidados"
-          section="a"
-          :disabled="isReadOnly"
-        />
-      </template>
+    />
 
-      <template #after-p>
-        <ServicioPlanSelector
-          v-model="serviciosPlanificados"
-          :disabled="isReadOnly"
-          :id-cuenta-atencion="props.initialNota?.idCuenta || props.selectedPatient?.numCuenta"
-          :id-empleado="props.initialNota?.idEmpleado || undefined"
-          :id-servicio="props.selectedPatient?.servicioId || undefined"
-        />
-      </template>
-    </SoapieEditor>
+    <ServicioPlanSelector
+      v-if="activeTab === 'p'"
+      v-model="serviciosPlanificados"
+      :disabled="isReadOnly"
+      :id-cuenta-atencion="props.initialNota?.idCuenta || props.selectedPatient?.numCuenta"
+      :id-empleado="props.initialNota?.idEmpleado || undefined"
+      :id-servicio="props.selectedPatient?.servicioId || undefined"
+    />
+
+    <SoapieCarePlanSelector
+      v-if="activeTab === 'a'"
+      v-model="planCuidados"
+      :section="activeTab"
+      :disabled="isReadOnly"
+    />
 
     <!-- Pie del Formulario / Botones de Acción -->
     <!-- `sticky bottom-0` mantiene los botones pegados al borde inferior visible
@@ -128,6 +132,7 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { Save, CheckCircle, AlertCircle } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria, PlanCuidadoNota, ServicioPlanificado } from '@/types'
+import NoteShiftBar from './NoteShiftBar.vue'
 import VitalsGrid from './VitalsGrid.vue'
 import SoapieEditor from './SoapieEditor.vue'
 import SoapieCarePlanSelector from './SoapieCarePlanSelector.vue'
@@ -202,7 +207,7 @@ const defaultForm = () => ({
 const form = reactive(defaultForm())
 // Sección SOAPIE activa. La maneja SoapieEditor (v-model:section) y la usa el
 // selector de plan de cuidados para saber a qué sección agregar el NANDA/NOC/NIC.
-const activeTab = ref<'s' | 'o' | 'a' | 'p' | 'i' | 'e' | null>(null)
+const activeTab = ref<'s' | 'o' | 'a' | 'p' | 'i' | 'e'>('s')
 const painScore = ref<WongBakerScore | null>(
   props.initialNota?.wongBakerScore ?? extractWongBakerScore(props.initialNota?.plan || ''),
 )

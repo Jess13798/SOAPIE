@@ -175,10 +175,8 @@ export function usePatients() {
     await cargarPacientes(servicioId)
 
     const encontrado = pacientes.value.find((p) =>
-      (p.id && String(p.id) === String(paciente.IdPaciente)) ||
-      (paciente.IdCuentaAtencion != null && p.numCuenta && String(p.numCuenta) === String(paciente.IdCuentaAtencion)) ||
-      (paciente.Historia && p.historiaClinica && String(p.historiaClinica) === String(paciente.Historia)) ||
-      (paciente.Dni && p.dni && String(p.dni) === String(paciente.Dni))
+      String(p.id) === String(paciente.IdPaciente) ||
+      (paciente.IdCuentaAtencion != null && String(p.numCuenta) === String(paciente.IdCuentaAtencion))
     )
     if (encontrado) selectedPatient.value = encontrado
   }

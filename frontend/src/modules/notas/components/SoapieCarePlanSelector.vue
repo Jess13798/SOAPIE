@@ -11,24 +11,38 @@
 
     <div v-if="section === 'a'" class="relative">
       <label for="buscar-nanda" class="sr-only">Buscar diagnóstico NANDA por código o texto</label>
-      <!-- El campo actúa de interruptor: un clic sobre él abre o contrae la lista. -->
-      <input
-        id="buscar-nanda"
-        ref="buscadorRef"
-        v-model="texto"
-        type="search"
-        maxlength="100"
-        autocomplete="off"
-        :disabled="disabled"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-controls="nanda-resultados"
-        :aria-expanded="mostrarResultados"
-        placeholder="Buscar diagnóstico NANDA por código o texto"
-        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
-        @click="alternarResultados"
-        @keydown.esc="mostrarResultados = false"
-      />
+      <!-- El campo actúa de interruptor: un clic sobre él abre o contrae la lista.
+           El botón de la lupa repite la acción y da un objetivo de clic claro. -->
+      <div class="flex items-stretch gap-2">
+        <input
+          id="buscar-nanda"
+          ref="buscadorRef"
+          v-model="texto"
+          type="search"
+          maxlength="100"
+          autocomplete="off"
+          :disabled="disabled"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-controls="nanda-resultados"
+          :aria-expanded="mostrarResultados"
+          placeholder="Buscar diagnóstico NANDA por código o texto"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
+          @click="alternarResultados"
+          @keydown.esc="mostrarResultados = false"
+        />
+        <button
+          type="button"
+          :disabled="disabled"
+          class="flex shrink-0 items-center justify-center rounded-lg border border-slate-300 px-3 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 disabled:opacity-50"
+          :aria-label="mostrarResultados ? 'Contraer resultados' : 'Desplegar resultados'"
+          :aria-expanded="mostrarResultados"
+          aria-controls="nanda-resultados"
+          @click="alternarResultados"
+        >
+          <Search class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
       <!-- El desplegable se teleporta al body: dentro del modal queda atrapado por
            los contenedores con overflow (el área scrolleable y el propio modal) y
            se recortaba o abría hacia arriba. Con `fixed` y `z-[120]` flota sobre

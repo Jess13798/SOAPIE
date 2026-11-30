@@ -48,7 +48,7 @@ export function useDashboard({
   )
 
   const viewTitles: Record<string, string> = {
-    pacientes: 'Pacientes',
+    pacientes: '',
     notas: 'Notas de Enfermeria',
     'nueva-nota': 'Nueva Nota de Enfermeria',
     vitales: 'Signos Vitales',
@@ -77,11 +77,16 @@ export function useDashboard({
   })
 
   const viewTitle = computed(() => {
+    if (activeView.value === 'pacientes' && selectedPatient.value) {
+      return selectedPatient.value.nombreCompleto
+        || `${selectedPatient.value.nombre} ${selectedPatient.value.apellido}`.trim()
+    }
+
     if (activeView.value === 'nueva-nota') {
       return `NOTA DE ENFERMERIA NRO ${totalNotesForSelected.value + 1}`
     }
 
-    return viewTitles[activeView.value] || ''
+    return viewTitles[activeView.value] || 'Seleccionar Paciente'
   })
 
   const successModalTitle = computed(() => {

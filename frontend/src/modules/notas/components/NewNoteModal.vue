@@ -139,39 +139,28 @@
         </p>
 
         <!-- Datos del paciente: siempre visibles -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-sky-100 bg-gradient-to-r from-sky-50 via-white to-sky-50/60 px-6 py-2.5">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-sky-600 text-xs font-bold text-white shadow-xs">
-              {{ (patient.nombreCompleto || `${patient.nombre} ${patient.apellido}`).trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'PA' }}
+        <div class="flex flex-wrap items-center justify-start gap-x-6 gap-y-1 border-t border-slate-100 bg-slate-50/60 px-6 py-2">
+          <div class="flex flex-col">
+            <span class="text-[8px] font-bold text-slate-400 uppercase leading-none mb-1">Paciente</span>
+            <span class="text-[10.5px] font-black text-slate-700 uppercase">{{ patient.nombreCompleto || `${patient.nombre} ${patient.apellido}`.trim() }}</span>
+          </div>
+          <div class="h-6 w-[1px] bg-slate-200"></div>
+          <div class="flex flex-col">
+            <div class="grid grid-cols-[1fr_auto_1fr] gap-x-2 items-center">
+              <span class="text-[8px] font-bold text-slate-400 uppercase leading-none text-right">Cuenta</span>
+              <span class="text-[8px] font-bold text-slate-300">|</span>
+              <span class="text-[8px] font-bold text-slate-400 uppercase leading-none text-left">Hist</span>
             </div>
-            <div class="min-w-0 leading-tight">
-              <span class="block text-[10px] font-bold uppercase tracking-wider text-sky-700/80">Paciente</span>
-              <span class="block truncate text-sm font-bold text-slate-800">
-                {{ patient.nombreCompleto || `${patient.nombre} ${patient.apellido}`.trim() }}
-              </span>
+            <div class="grid grid-cols-[1fr_auto_1fr] gap-x-2 items-center mt-1">
+              <span class="text-[10.5px] font-black text-slate-700 text-right">{{ patient.numCuenta }}</span>
+              <span class="text-[10.5px] font-black text-slate-400">|</span>
+              <span class="text-[10.5px] font-black text-slate-700 text-left">{{ patient.historiaClinica }}</span>
             </div>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/80 bg-white px-2.5 py-1 text-xs shadow-2xs">
-              <span class="font-semibold text-sky-700">Cuenta</span>
-              <span class="font-bold text-slate-800 tabular-nums">{{ patient.numCuenta }}</span>
-            </div>
-            <div class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/80 bg-white px-2.5 py-1 text-xs shadow-2xs">
-              <span class="font-semibold text-sky-700">H.C.</span>
-              <span class="font-bold text-slate-800 tabular-nums">{{ patient.historiaClinica }}</span>
-            </div>
-            <div class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/80 bg-white px-2.5 py-1 text-xs shadow-2xs">
-              <span class="font-semibold text-sky-700">Edad</span>
-              <span class="font-bold text-slate-800">{{ edadPacienteTexto }}</span>
-            </div>
-            <div
-              v-if="nota && (!puedeEditarNota || nota.isFirmada) && enfermeraMostrada"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200/80 bg-indigo-50/80 px-2.5 py-1 text-xs shadow-2xs"
-            >
-              <span class="font-semibold text-indigo-700">Creada por</span>
-              <span class="font-bold text-slate-800">{{ enfermeraMostrada }}</span>
-            </div>
+          <div class="h-6 w-[1px] bg-slate-200"></div>
+          <div class="flex flex-col">
+            <span class="text-[8px] font-bold text-slate-400 uppercase leading-none mb-1">Edad</span>
+            <span class="text-[10.5px] font-black text-slate-700">{{ edadPacienteTexto }}</span>
           </div>
         </div>
       </div>
@@ -181,11 +170,11 @@
         role="status"
         class="border-t border-amber-200 bg-amber-50 px-6 py-2 text-xs font-semibold text-amber-900"
       >
-        Nota creada por <strong>{{ enfermeraMostrada || 'otro enfermero/a' }}</strong>. Solo quien creó esta nota puede editarla o firmarla.
+        Solo la enfermera/o que creó esta nota puede editarla o firmarla.
       </p>
 
       <!-- Form Container (scrollable) -->
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-2 custom-scrollbar bg-sky-50/80">
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-2 custom-scrollbar bg-white">
         <NewNoteForm
           ref="formRef"
           :pacientes="[patient]"

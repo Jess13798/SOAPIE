@@ -90,56 +90,51 @@
       {{ cantidadError }}
     </p>
 
-    <div ref="buscadorWrapRef" class="space-y-2">
-      <label for="buscar-servicio" class="sr-only">Buscar servicios por código o nombre</label>
-      <input
-        id="buscar-servicio"
-        v-model="buscar"
-        type="search"
-        maxlength="100"
-        autocomplete="off"
-        :disabled="disabled"
-        placeholder="Escriba al menos 2 caracteres"
-        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
-        @focus="mostrarLista = true"
-        @input="mostrarLista = true"
-        @keydown.esc="mostrarLista = false"
-      />
+    <label for="buscar-servicio" class="sr-only">Buscar servicios por código o nombre</label>
+    <input
+      id="buscar-servicio"
+      v-model="buscar"
+      type="search"
+      maxlength="100"
+      autocomplete="off"
+      :disabled="disabled"
+      placeholder="Escriba al menos 2 caracteres"
+      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
+    />
 
-      <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-        {{ error }}
-      </p>
+    <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+      {{ error }}
+    </p>
 
-      <ul v-else-if="mostrarLista && buscar.trim().length >= 2" class="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
-        <li v-if="loading" class="px-3 py-2 text-xs text-slate-500" role="status">
-          Buscando servicios…
-        </li>
-        <li v-for="servicio in servicios" :key="servicio.id">
-          <button
-            type="button"
-            class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-sky-50 disabled:cursor-default disabled:opacity-70"
-            :disabled="disabled || loadingDiagnosticos || diagnosticos.length === 0 || yaAgregado(servicio)"
-            @click="agregar(servicio)"
-          >
-            <span>
-              <strong class="mr-2 text-sky-800">{{ servicio.codigo }}</strong>
-              <span class="text-slate-800">{{ servicio.nombre }}</span>
-            </span>
-            <span v-if="yaAgregado(servicio)" class="shrink-0 font-semibold text-emerald-700">Agregado</span>
-            <span v-else-if="diagnosticos.length > 0" class="shrink-0 font-semibold text-sky-700">Agregar</span>
-            <span v-else class="shrink-0 text-slate-500">Sin CIE disponible</span>
-          </button>
-        </li>
-        <li v-if="!loading && servicios.length === 0" class="px-3 py-2 text-xs text-slate-500">
-          No se encontraron servicios activos.
-        </li>
-      </ul>
-    </div>
+    <ul v-else-if="buscar.trim().length >= 2" class="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+      <li v-if="loading" class="px-3 py-2 text-xs text-slate-500" role="status">
+        Buscando servicios…
+      </li>
+      <li v-for="servicio in servicios" :key="servicio.id">
+        <button
+          type="button"
+          class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-sky-50 disabled:cursor-default disabled:opacity-70"
+          :disabled="disabled || loadingDiagnosticos || diagnosticos.length === 0 || yaAgregado(servicio)"
+          @click="agregar(servicio)"
+        >
+          <span>
+            <strong class="mr-2 text-sky-800">{{ servicio.codigo }}</strong>
+            <span class="text-slate-800">{{ servicio.nombre }}</span>
+          </span>
+          <span v-if="yaAgregado(servicio)" class="shrink-0 font-semibold text-emerald-700">Agregado</span>
+          <span v-else-if="diagnosticos.length > 0" class="shrink-0 font-semibold text-sky-700">Agregar</span>
+          <span v-else class="shrink-0 text-slate-500">Sin CIE disponible</span>
+        </button>
+      </li>
+      <li v-if="!loading && servicios.length === 0" class="px-3 py-2 text-xs text-slate-500">
+        No se encontraron servicios activos.
+      </li>
+    </ul>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { catalogosService, type Diagnostico, type ServicioCatalogo } from '@/services/api'
 import type { ServicioPlanificado } from '@/types'
 import { agregarServicioPlanificado, quitarServicioPlanificado } from '../serviciosPlanificados'
@@ -154,23 +149,6 @@ const props = defineProps<{
 const seleccionados = defineModel<ServicioPlanificado[]>({ required: true })
 
 const buscar = ref('')
-const mostrarLista = ref(false)
-const buscadorWrapRef = ref<HTMLElement | null>(null)
-
-function handleClickOutside(event: MouseEvent) {
-  if (!mostrarLista.value) return
-  if (buscadorWrapRef.value && !buscadorWrapRef.value.contains(event.target as Node)) {
-    mostrarLista.value = false
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('mousedown', handleClickOutside)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('mousedown', handleClickOutside)
-})
 const servicios = ref<ServicioCatalogo[]>([])
 const diagnosticos = ref<Diagnostico[]>([])
 const loading = ref(false)

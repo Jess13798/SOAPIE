@@ -1037,7 +1037,7 @@ const NOTAS_QUERY = `
         servicioPlan.IdAtencionDiagnostico AS PlanServicioIdAtencionDiagnostico,
         COALESCE(
             diagnosticoDirectoPlan.CodigoCIE10,
-            diagnosticoPlan.CodigoCIE10,
+            diagnosticoAtencionPlan.CodigoCIE10,
             servicioPlan.CodigoCIE10
         ) AS PlanServicioCodigoCIE10,
         ordenServicio.IdEstadoFacturacion AS PlanServicioEstadoFacturacion
