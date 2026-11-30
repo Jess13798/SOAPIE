@@ -71,15 +71,25 @@ B) dbo.FactCatalogoServiciosXidTipoFinanciamiento
 --------------------------------------------------------------------------------
 - Procedimientos utilizados:
     * dbo.FactOrdenServicioAgregar1
-    * Inserción en dbo.FacturacionServicioDespacho
+    * dbo.FacturacionServicioDespachoAgregar
+    * dbo.FacturacionServicioFinanciamientosAgregar
 - Propósito: Cuando la enfermera planifica un servicio en la nota, se genera
   automáticamente la orden oficial de servicio de GalenHos vinculada a la cuenta
-  de atención (@IdCuentaAtencion, @IdPaciente, @IdPuntoCarga=716, etc.) y se registra
-  el CPT con su precio de financiamiento en FacturacionServicioDespacho.
+  de atención (@IdCuentaAtencion, @IdPaciente, @IdPuntoCarga=1, etc.) y se registra
+  el despacho CPT y su fila de financiamiento. Esta última contiene cantidad,
+  precio y total financiados, y permite que el importe aparezca como consumo SIS.
+- Observación: FactOrdenServicioAgregar1 toma IdFuenteFinanciamiento desde Atenciones
+  usando IdCuentaAtencion; no utiliza el valor recibido en su parámetro
+  @idFuenteFinanciamiento. El flujo obtiene la fuente efectiva de la orden antes
+  de registrar el financiamiento.
+- Las fechas de creación, despacho, realización y autorización del CPT se toman
+  con GETDATE() de SQL Server dentro de la transacción, para usar el reloj que
+  emplea GalenHos y evitar desfases con el servidor de la aplicación.
 - Archivo modificado:
     * backend/src/modules/notas/repositories/notasRepository.js (insertarServicioPlanificado).
-- Resultado: Si el sistema web falla o se consulta en el GalenHos de escritorio,
-  la orden y el procedimiento CPT aparecen registrados en la atención del paciente.
+- Resultado: La orden, despacho y financiamiento se crean dentro de la transacción
+  del guardado de la nota. El punto 716 puede usarse para filtrar el catálogo por
+  servicio, pero no es el punto de carga que se guarda en la orden.
 ================================================================================
 
 8. INTEGRACIÓN DEL PROCEDIMIENTO AuditoriaAgregarV:
@@ -140,6 +150,9 @@ B) dbo.FactCatalogoServiciosXidTipoFinanciamiento
       Funciones `agregarServicioDespacho()` y `agregarServicioDespachoRc()`.
       Validan los datos, calculan el Total cuando no se envía y ejecutan el SP
       dentro de la transacción activa si se recibe una.
+    * backend/src/modules/facturacion/repositories/facturacionServicioFinanciamientoRepository.js:
+      Ejecuta `dbo.FacturacionServicioFinanciamientosAgregar` dentro de la misma
+      transacción que crea la orden y el despacho.
     * backend/src/modules/facturacion/services/facturacionService.js e index.js:
       Exportan las funciones del repositorio.
     * backend/src/modules/facturacion/routes.js:
@@ -147,11 +160,11 @@ B) dbo.FactCatalogoServiciosXidTipoFinanciamiento
       'rc'` para usar la variante _Rc).
     * backend/index.js: monta el router de facturación en /api.
     * backend/src/modules/notas/repositories/notasRepository.js
-      (`insertarServicioPlanificado`): el despacho del CPT planificado ahora se
-      registra con el SP en lugar del INSERT directo. El `idDiagnostico` se
-      resuelve una vez por nota como el diagnóstico principal de la atención
-      (subclasificación 'D'), igual que en el ejemplo real de GalenHos; si la
-      atención no tiene diagnósticos, se envía NULL.
+      (`insertarServicioPlanificado`): el `IdAtencionDiagnostico` seleccionado
+      se valida contra la cuenta; se envía su `IdDiagnostico` maestro como
+      `idDiagnostico` del despacho, que es el valor que la pantalla nativa de
+      Galenhos utiliza para resolver directamente el CIE. La relación local
+      conserva el `IdAtencionDiagnostico`.
     * frontend/src/services/api.ts: `facturacionService.agregarServicioDespacho()`.
     * backend/src/modules/facturacion/repositories/facturacionServicioDespachoRepository.test.js:
       5 pruebas unitarias con transacción simulada.
@@ -161,7 +174,7 @@ B) dbo.FactCatalogoServiciosXidTipoFinanciamiento
   mismo registro.
 - Resultado: la orden y su despacho quedan registrados exactamente igual que
   desde el GalenHos de escritorio, dentro de la misma transacción de la nota,
-  y el saldo acumulado en FacturacionCuentasAtencionPtos (Punto de Carga 716)
+  y el saldo acumulado en FacturacionCuentasAtencionPtos (Punto de Carga 1)
   se actualiza automáticamente para que GalenHos lo muestre al instante.
 ================================================================================
 
@@ -173,7 +186,8 @@ B) dbo.FactCatalogoServiciosXidTipoFinanciamiento
     * dbo.FacturacionCuentasAtencionActualizaImportes
     * dbo.FacturacionCajaComprobantesPagoConsultarXIdCuentaAtencion
 - Propósito: Replicar el flujo contable y de saldos de GalenHos que actualiza los
-  consumos acumulados por punto de carga (ej. punto 716 hospitalización / CPT)
+  consumos acumulados por punto de carga (la orden CPT usa el punto 1; el 716
+  corresponde al filtro del catálogo por servicio)
   y los totales de la cuenta de atención (asegurado, exonerado, pagado, por pagar).
 - Archivos integrados:
     * backend/src/modules/facturacion/repositories/facturacionCuentasAtencionRepository.js:
@@ -247,11 +261,16 @@ C) Tablas de pago particular
    - Antes la web tampoco insertaba en esas tablas.
 
 D) Diagnóstico del despacho
-   - `FacturacionServicioDespacho.idDiagnostico` guarda el
-     `AtencionesDiagnosticos.IdAtencionDiagnostico`, no el `IdDiagnostico` del
-     catálogo. La web enviaba el ID del catálogo y rompía la relación.
-   - Ahora se resuelve y envía el `IdAtencionDiagnostico` principal (el de
-     subclasificación 'D').
+   - El recorrido de listado de CPT relaciona `idDiagnostico` con
+     `AtencionesDiagnosticos.IdAtencionDiagnostico`, pero la ventana nativa
+     "Procedimientos realizados en el SERVICIO" resuelve el CIE directamente
+     desde `Diagnosticos.IdDiagnostico`.
+   - Se verificó en la base que el registro nativo guarda el ID maestro
+     (ejemplo: 16093 → Z38.0), mientras que guardar el ID de atención
+     (ejemplo: 2694733) deja vacío el CIE en esa ventana. SOAPIE ahora envía el
+     `IdDiagnostico` maestro al despacho y conserva localmente el
+     `IdAtencionDiagnostico` seleccionado. Las consultas de SOAPIE contemplan
+     ambos formatos para seguir leyendo órdenes antiguas.
 
 E) Anulación
    - Además de la orden (estado 9) y los financiamientos (estado 9), ahora se

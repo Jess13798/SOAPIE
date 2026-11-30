@@ -165,6 +165,26 @@ test('POST /notas informa fallo de registro CPT sin tratarlo como guardado exito
     assert.match(respuesta.body.mensaje, /SISGalen/i);
 });
 
+test('POST /notas informa que falta precio/configuración CPT sin dar éxito', async (t) => {
+    const notasModule = require('../src/modules/notas');
+    t.mock.method(notasModule, 'guardarNota', async () => {
+        const error = new Error('El CPT no tiene un precio válido para este financiamiento.');
+        error.code = 'CPT_PRICE_UNAVAILABLE';
+        throw error;
+    });
+
+    const respuesta = await invocarPost(
+        require('../src/modules/notas/routes'),
+        '/notas',
+        { serviciosPlanificados: [123] },
+        { idEmpleado: 300 },
+    );
+
+    assert.equal(respuesta.status, 422);
+    assert.equal(respuesta.body.success, false);
+    assert.match(respuesta.body.mensaje, /precio válido/i);
+});
+
 test('POST /notas informa que no se puede cambiar cantidad de un CPT pagado', async (t) => {
     const notasModule = require('../src/modules/notas');
     t.mock.method(notasModule, 'guardarNota', async () => {
