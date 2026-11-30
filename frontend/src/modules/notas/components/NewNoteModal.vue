@@ -1,24 +1,20 @@
 <!-- Propósito: Componente visual del módulo "notas". -->
 
 <template>
-  <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+  <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4">
     <!-- Backdrop -->
     <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
     
     <!-- Modal Content -->
-    <!-- Altura fija (85vh): sin esto el modal crecía y se encogía según la
-         pestaña SOAPIE, los resultados del buscador y el plan seleccionado,
-         y todo el contenido "saltaba". El formulario de dentro ya tiene su
-         propia área scrolleable. -->
-    <div class="relative flex h-[85vh] w-full max-w-7xl transform flex-col overflow-hidden rounded-xl bg-white shadow-2xl border border-slate-200">
+    <div class="relative flex h-dvh sm:h-[88vh] w-full max-w-7xl transform flex-col overflow-hidden rounded-none sm:rounded-2xl bg-white shadow-2xl border-0 sm:border border-slate-200">
       <!-- Unified Header -->
       <div class="flex flex-col border-b border-slate-100 bg-white shrink-0">
         <!-- Top Bar: Title & Close -->
-        <div class="flex items-center justify-between px-6 py-2.5 border-b border-slate-50">
-          <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2.5 border-b border-slate-50">
+          <div class="flex items-center gap-2.5 min-w-0">
             <div 
               :class="[
-                'flex h-7 w-7 items-center justify-center rounded-lg shadow-sm',
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-sm',
                 nota ? (nota.isFirmada ? 'bg-emerald-500' : 'bg-blue-600') : 'bg-blue-600'
               ]"
             >
@@ -26,13 +22,13 @@
               <Pencil v-else-if="nota" class="h-4 w-4 text-white" />
               <PlusCircle v-else class="h-4 w-4 text-white" />
             </div>
-            <h3 class="text-[14.5px] font-black text-slate-800 uppercase tracking-tight leading-none mt-[2px]">
+            <h3 class="text-xs sm:text-[14.5px] font-black text-slate-800 uppercase tracking-tight leading-none mt-[2px] truncate">
               {{ nota ? (nota.isFirmada ? 'DETALLE DE NOTA' : 'MODIFICAR NOTA') : 'NUEVA NOTA DE ENFERMERIA' }} 
               NRO {{ noteNumber }}
             </h3>
           </div>
           
-          <div class="flex items-center gap-4">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
             <div
               v-if="nota?.isFirmada"
               class="flex flex-col gap-0.5 text-slate-600 bg-slate-100/70 px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm"
@@ -62,7 +58,7 @@
             </button>
 
             <!-- Live Clock -->
-            <div v-else class="flex items-center gap-2 text-slate-500 bg-slate-100/70 px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
+            <div v-else class="hidden md:flex items-center gap-2 text-slate-500 bg-slate-100/70 px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
               <Clock class="h-3.5 w-3.5" />
               <span class="text-[10.5px] font-black uppercase tracking-tight">{{ fechaHoraActual }}</span>
             </div>
@@ -139,7 +135,7 @@
         </p>
 
         <!-- Datos del paciente: siempre visibles -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-sky-100 bg-gradient-to-r from-sky-50 via-white to-sky-50/60 px-6 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-t border-sky-100 bg-gradient-to-r from-sky-50 via-white to-sky-50/60 px-3 sm:px-6 py-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-sky-600 text-xs font-bold text-white shadow-xs">
               {{ (patient.nombreCompleto || `${patient.nombre} ${patient.apellido}`).trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'PA' }}
@@ -176,16 +172,8 @@
         </div>
       </div>
 
-      <p
-        v-if="nota && !puedeEditarNota"
-        role="status"
-        class="border-t border-amber-200 bg-amber-50 px-6 py-2 text-xs font-semibold text-amber-900"
-      >
-        Nota creada por <strong>{{ enfermeraMostrada || 'otro enfermero/a' }}</strong>. Solo quien creó esta nota puede editarla o firmarla.
-      </p>
-
       <!-- Form Container (scrollable) -->
-      <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-2 custom-scrollbar bg-sky-50/80">
+      <div class="min-h-0 flex-1 overflow-y-auto px-2.5 sm:px-4 pt-2 pb-2 custom-scrollbar bg-sky-50/80">
         <NewNoteForm
           ref="formRef"
           :pacientes="[patient]"

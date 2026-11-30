@@ -1,36 +1,31 @@
-<!-- Propósito: Cuadrícula moderna de Signos Vitales con separación de principales/secundarios y alerta visual. -->
+<!-- Propósito: Cuadrícula moderna de los 10 Signos Vitales (obligatorios en blanco, opcionales en gris) con semáforo clínico. -->
 
 <template>
   <section class="triaje-row py-1">
     <!-- Encabezado compacto -->
-    <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
-      <h4 class="text-xs font-bold uppercase tracking-wider text-sky-900">
+    <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+      <h4 class="text-[11px] font-bold uppercase tracking-wider text-sky-900">
         Signos vitales
       </h4>
-
-      <button
-        v-if="camposSecundarios.length > 0"
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 shadow-2xs transition-colors hover:border-sky-300 hover:bg-sky-100/70"
-        @click="mostrarSecundarios = !mostrarSecundarios"
-      >
-        <span>{{ mostrarSecundarios ? 'Ocultar medidas adicionales' : '+ Medidas y Hemoglucotest' }}</span>
-        <span
-          v-if="!mostrarSecundarios && secundariosConValor > 0"
-          class="rounded-full bg-sky-100 px-1.5 py-0.2 text-[10px] font-bold text-sky-800"
-        >
-          {{ secundariosConValor }}
+      <div class="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
+        <span class="inline-flex items-center gap-1">
+          <span class="h-2.5 w-2.5 rounded-xs border border-sky-300 bg-white"></span>
+          Obligatorio
         </span>
-      </button>
+        <span class="inline-flex items-center gap-1">
+          <span class="h-2.5 w-2.5 rounded-xs border border-slate-300 bg-slate-200"></span>
+          Opcional
+        </span>
+      </div>
     </div>
 
-    <!-- Vitales principales (siempre visibles) -->
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+    <!-- Todos los signos vitales visibles siempre (1 fila en XL, 5 por fila en sm/md/lg, 2 en móvil) -->
+    <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5 xl:grid-cols-10">
       <div
-        v-for="key in camposPrincipales"
+        v-for="key in TODAS_LAS_CLAVES"
         :key="key"
         :class="[
-          'input-vitals flex flex-col justify-between rounded-xl border px-3 py-2 shadow-2xs transition-all focus-within:ring-2',
+          'input-vitals flex flex-col justify-between rounded-lg border px-2 py-1.5 shadow-2xs transition-all focus-within:ring-2',
           estadoCardClass(key)
         ]"
         :title="esObligatorio(key) ? 'Obligatorio en este servicio' : 'Opcional en este servicio'"
@@ -38,16 +33,24 @@
         <div class="flex items-center justify-between gap-1">
           <label
             :for="`vital-${key}`"
-            class="truncate text-[10px] font-bold uppercase tracking-wide text-sky-800"
+            :class="[
+              'truncate text-[9px] font-bold uppercase tracking-wide',
+              esObligatorio(key) ? 'text-sky-800' : 'text-slate-400'
+            ]"
           >
             {{ etiquetasVitals[key] }}
           </label>
-          <span class="shrink-0 text-[10px] font-semibold text-sky-600/70">
+          <span
+            :class="[
+              'shrink-0 text-[9px] font-semibold',
+              esObligatorio(key) ? 'text-sky-600/70' : 'text-slate-400'
+            ]"
+          >
             {{ getVitalUnit(key) }}
           </span>
         </div>
 
-        <div class="mt-1 flex items-baseline gap-1">
+        <div class="mt-0.5 flex items-baseline gap-0.5">
           <template v-if="key === 'presionArterial'">
             <input
               :id="`vital-${key}`"
@@ -56,11 +59,11 @@
               v-model="sis"
               placeholder="120"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-sm font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
               @input="onSisInput"
               @keydown="onSisKeydown"
             />
-            <span class="text-base font-bold text-slate-300">/</span>
+            <span class="text-sm font-bold text-slate-300">/</span>
             <input
               ref="diaInputRef"
               type="text"
@@ -68,7 +71,7 @@
               v-model="dia"
               placeholder="80"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-sm font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
               @input="dia = String(dia).replace(/[^0-9]/g, '').slice(0, 3)"
             />
           </template>
@@ -80,48 +83,10 @@
               v-model="(form as any)[key]"
               :placeholder="placeholderVitals[key]"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-sm font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
               @input="limpiarValor(key)"
             />
           </template>
-        </div>
-      </div>
-    </div>
-
-    <!-- Medidas adicionales / Hemoglucotest (desplegable) -->
-    <div
-      v-if="mostrarSecundarios && camposSecundarios.length > 0"
-      class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
-    >
-      <div
-        v-for="key in camposSecundarios"
-        :key="key"
-        class="input-vitals flex flex-col justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 py-2 shadow-2xs transition-all focus-within:border-sky-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/15"
-        title="Opcional en este servicio"
-      >
-        <div class="flex items-center justify-between gap-1">
-          <label
-            :for="`vital-${key}`"
-            class="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500"
-          >
-            {{ etiquetasVitals[key] }}
-          </label>
-          <span class="shrink-0 text-[10px] font-semibold text-slate-400">
-            {{ getVitalUnit(key) }}
-          </span>
-        </div>
-
-        <div class="mt-1 flex items-baseline gap-1">
-          <input
-            :id="`vital-${key}`"
-            type="text"
-            :inputmode="esEntero(key) ? 'numeric' : 'decimal'"
-            v-model="(form as any)[key]"
-            :placeholder="placeholderVitals[key]"
-            :disabled="readOnly"
-            class="w-full min-w-0 border-none bg-transparent p-0 text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
-            @input="limpiarValor(key)"
-          />
         </div>
       </div>
     </div>
@@ -138,27 +103,26 @@ const props = withDefaults(defineProps<{
   readOnly?: boolean
   // Signos vitales obligatorios del servicio actual (configuración compartida).
   camposObligatorios?: string[]
+  // Rangos válidos [min, max] del servicio actual (ej. Pediatría).
+  rangosVitales?: Record<string, { min?: number; max?: number; sisMin?: number; sisMax?: number; diaMin?: number; diaMax?: number; unidad?: string }>
 }>(), {
   camposObligatorios: () => [...CAMPOS_OBLIGATORIOS_POR_DEFECTO],
+  rangosVitales: () => ({}),
 })
 
-const mostrarSecundarios = ref(false)
 const diaInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null)
 
-const CLAVES_PRINCIPALES = [
-  'presionArterial',
-  'frecuenciaCardiaca',
-  'frecuenciaRespiratoria',
-  'temp',
-  'spo2',
-] as const
-
-const CLAVES_SECUNDARIAS = [
+const TODAS_LAS_CLAVES = [
   'peso',
   'talla',
   'pCefalico',
   'pAbdominal',
   'hemoglucotest',
+  'presionArterial',
+  'frecuenciaCardiaca',
+  'frecuenciaRespiratoria',
+  'temp',
+  'spo2',
 ] as const
 
 function esObligatorio(key: string) {
@@ -168,28 +132,6 @@ function esObligatorio(key: string) {
 function esEntero(key: string) {
   return ['frecuenciaCardiaca', 'frecuenciaRespiratoria', 'spo2'].includes(key)
 }
-
-function tieneValor(key: string) {
-  return String((props.form as any)[key] ?? '').trim().length > 0
-}
-
-// Incluye los 5 vitales clave más cualquier medida obligatoria del servicio (o con valor en modo lectura)
-const camposPrincipales = computed(() => {
-  const extras = CLAVES_SECUNDARIAS.filter(
-    (key) => esObligatorio(key) || (props.readOnly && tieneValor(key)),
-  )
-  return [...CLAVES_PRINCIPALES, ...extras]
-})
-
-// Medidas antropométricas y hemoglucotest que quedan plegadas cuando son opcionales
-const camposSecundarios = computed(() =>
-  CLAVES_SECUNDARIAS.filter((key) => !camposPrincipales.value.includes(key as any)),
-)
-
-// Cuenta cuántas medidas secundarias ya tienen un dato ingresado para mostrar el indicador
-const secundariosConValor = computed(() =>
-  camposSecundarios.value.filter((key) => tieneValor(key)).length,
-)
 
 // Filtra caracteres no numéricos al escribir en cada signo vital
 function limpiarValor(key: string) {
@@ -236,14 +178,26 @@ function onSisKeydown(event: KeyboardEvent) {
   }
 }
 
-// Semáforo visual sutil para los 5 signos vitales clave
+// Semáforo visual basado en los rangos reales del servicio (límites inclusive: [min, max])
 function estadoVital(key: string): 'normal' | 'warning' | 'alert' {
+  const claveConfig = claveConfiguracionVital(key)
+  const rango = props.rangosVitales?.[claveConfig]
+
   if (key === 'presionArterial') {
     const s = Number(sis.value)
     const d = Number(dia.value)
     if (!s && !d) return 'normal'
-    if ((s && (s < 85 || s >= 160)) || (d && (d < 55 || d >= 100))) return 'alert'
-    if ((s && (s < 90 || s >= 140)) || (d && (d < 60 || d >= 90))) return 'warning'
+    if (s && d && d > s) return 'alert'
+
+    const tieneRangoClinicoPa = Boolean(rango && ((rango.sisMin ?? 0) > 0 || (rango.sisMax ?? 999) < 900))
+    if (tieneRangoClinicoPa && rango) {
+      if (s && ((rango.sisMin !== undefined && s < rango.sisMin) || (rango.sisMax !== undefined && s > rango.sisMax))) return 'alert'
+      if (d && ((rango.diaMin !== undefined && d < rango.diaMin) || (rango.diaMax !== undefined && d > rango.diaMax))) return 'alert'
+      return 'normal'
+    }
+
+    if ((s && (s < 85 || s > 180)) || (d && (d < 50 || d > 110))) return 'alert'
+    if ((s && (s < 90 || s > 140)) || (d && (d < 60 || d > 90))) return 'warning'
     return 'normal'
   }
 
@@ -252,11 +206,20 @@ function estadoVital(key: string): 'normal' | 'warning' | 'alert' {
   const val = Number(raw)
   if (Number.isNaN(val)) return 'normal'
 
+  // 1. Verificar siempre el rango oficial del servicio (límites inclusive: min <= val <= max)
+  if (rango) {
+    if (rango.min !== undefined && val < rango.min) return 'alert'
+    if (rango.max !== undefined && val > rango.max) return 'alert'
+    const esRangoClinicoReal = (rango.min ?? 0) > 0 || (rango.max !== undefined && rango.max < 900 && key !== 'temp' && key !== 'spo2')
+    if (esRangoClinicoReal) return 'normal'
+  }
+
+  // 2. Para servicios sin rango clínico específico (que heredan porDefecto 0..999+), aplicar semáforo clínico estándar
   if (key === 'temp') {
-    if (val < 35.5 || val >= 38.5) return 'alert'
-    if (val < 36.0 || val >= 37.6) return 'warning'
+    if (val < 35.5 || val > 38.5) return 'alert'
+    if (val < 36.0 || val > 37.5) return 'warning'
   } else if (key === 'spo2') {
-    if (val < 90) return 'alert'
+    if (val < 90 || val > 100) return 'alert'
     if (val < 95) return 'warning'
   } else if (key === 'frecuenciaCardiaca') {
     if (val < 50 || val > 120) return 'alert'
@@ -268,13 +231,17 @@ function estadoVital(key: string): 'normal' | 'warning' | 'alert' {
   return 'normal'
 }
 
+// Estiliza cada tarjeta: rojo/ámbar si está fuera de rango, blanco si es obligatorio, gris si es opcional
 function estadoCardClass(key: string) {
   const estado = estadoVital(key)
   if (estado === 'alert') {
-    return 'border-red-300 bg-red-50/50 focus-within:border-red-400 focus-within:ring-red-500/15'
+    return 'border-red-400 bg-red-50/70 focus-within:border-red-500 focus-within:ring-red-500/20'
   }
   if (estado === 'warning') {
-    return 'border-amber-300 bg-amber-50/50 focus-within:border-amber-400 focus-within:ring-amber-500/15'
+    return 'border-amber-300 bg-amber-50/60 focus-within:border-amber-400 focus-within:ring-amber-500/15'
+  }
+  if (!esObligatorio(key)) {
+    return 'border-slate-200 bg-slate-100/90 hover:border-slate-300 focus-within:border-sky-400 focus-within:bg-white focus-within:ring-sky-500/15'
   }
   return 'border-sky-200/90 bg-white hover:border-sky-300 focus-within:border-sky-500 focus-within:ring-sky-500/15'
 }

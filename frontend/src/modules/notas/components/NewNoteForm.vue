@@ -64,8 +64,25 @@
       </div>
     </Teleport>
 
+    <!-- Alerta naranja de secciones pendientes al abrir una ficha incompleta -->
+    <div
+      v-if="props.initialNota && !props.initialNota.isFirmada && soapieFaltantes.length > 0"
+      role="status"
+      class="flex items-start gap-2.5 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2.5 text-xs font-semibold text-orange-900 shadow-2xs"
+    >
+      <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
+      <span>
+        Ficha incompleta: falta rellenar <strong>{{ soapieFaltantes.join(', ') }}</strong> antes de poder firmar.
+      </span>
+    </div>
+
     <!-- Fila de Signos Vitales -->
-    <VitalsGrid :form="form" :read-only="isReadOnly" :campos-obligatorios="camposObligatorios" />
+    <VitalsGrid
+      :form="form"
+      :read-only="isReadOnly"
+      :campos-obligatorios="camposObligatorios"
+      :rangos-vitales="rangosVitales"
+    />
 
     <!-- SOAPIE -->
     <SoapieEditor
@@ -75,14 +92,6 @@
       :read-only="isReadOnly"
       :permite-editar-analisis="true"
     >
-      <template #after-a>
-        <SoapieCarePlanSelector
-          v-model="planCuidados"
-          section="a"
-          :disabled="isReadOnly"
-        />
-      </template>
-
       <template #after-p>
         <ServicioPlanSelector
           v-model="serviciosPlanificados"
@@ -97,12 +106,12 @@
     <!-- Pie del Formulario / Botones de Acción -->
     <!-- `sticky bottom-0` mantiene los botones pegados al borde inferior visible
          del modal sin importar la pestaña SOAPIE ni el largo del contenido. -->
-    <footer class="modal-footer sticky bottom-0 z-10 mt-auto py-2 px-4 bg-slate-50 border-t border-slate-200 flex justify-end items-center gap-3 rounded-b-xl">
+    <footer class="modal-footer sticky bottom-0 z-10 mt-auto py-2.5 px-3 sm:px-4 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end items-center gap-2.5 sm:gap-3 rounded-b-xl">
       <template v-if="!isReadOnly">
         <button 
           @click="() => handleSubmit(true)"
           :disabled="isSubmitting"
-          class="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-2 text-xs font-bold text-white hover:bg-blue-700 transition-all shadow-md shadow-blue-200 active:scale-95 disabled:cursor-wait disabled:opacity-60"
+          class="flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 sm:px-6 py-2.5 sm:py-2 text-xs font-bold text-white hover:bg-blue-700 transition-all shadow-md shadow-blue-200 active:scale-95 disabled:cursor-wait disabled:opacity-60"
         >
           <CheckCircle class="h-4 w-4" />
           Firmar
@@ -110,7 +119,7 @@
         <button 
           @click="() => handleSubmit(false)"
           :disabled="isSubmitting"
-          class="flex items-center gap-2 rounded-lg bg-green-600 px-6 py-2 text-xs font-bold text-white hover:bg-green-700 transition-all shadow-md shadow-green-200 active:scale-95 disabled:cursor-wait disabled:opacity-60"
+          class="flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg bg-green-600 px-5 sm:px-6 py-2.5 sm:py-2 text-xs font-bold text-white hover:bg-green-700 transition-all shadow-md shadow-green-200 active:scale-95 disabled:cursor-wait disabled:opacity-60"
         >
           <Save class="h-4 w-4" />
           {{ initialNota ? 'Modificar' : 'Guardar Nota' }}
@@ -130,7 +139,6 @@ import { Save, CheckCircle, AlertCircle } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria, PlanCuidadoNota, ServicioPlanificado } from '@/types'
 import VitalsGrid from './VitalsGrid.vue'
 import SoapieEditor from './SoapieEditor.vue'
-import SoapieCarePlanSelector from './SoapieCarePlanSelector.vue'
 import ServicioPlanSelector from './ServicioPlanSelector.vue'
 import { extractWongBakerScore, removeWongBakerMarker, type WongBakerScore } from '../wongBaker'
 import { CAMPOS_OBLIGATORIOS_POR_DEFECTO, type RangoVital } from '../vitalesConfig'
@@ -200,6 +208,18 @@ const defaultForm = () => ({
 })
 
 const form = reactive(defaultForm())
+
+// Lista reactiva de secciones SOAPIE vacías para avisar al enfermero al editar un borrador.
+const soapieFaltantes = computed(() => {
+  const faltantes: string[] = []
+  if (!form.s.trim()) faltantes.push('Subjetivo (S)')
+  if (!form.o.trim()) faltantes.push('Objetivo (O)')
+  if (!form.a.trim()) faltantes.push('Análisis (A)')
+  if (!form.p.trim()) faltantes.push('Plan (P)')
+  if (!form.i.trim()) faltantes.push('Intervención (I)')
+  if (!form.e.trim()) faltantes.push('Evaluación (E)')
+  return faltantes
+})
 // Sección SOAPIE activa. La maneja SoapieEditor (v-model:section) y la usa el
 // selector de plan de cuidados para saber a qué sección agregar el NANDA/NOC/NIC.
 const activeTab = ref<'s' | 'o' | 'a' | 'p' | 'i' | 'e' | null>(null)
@@ -575,14 +595,14 @@ function handleSubmit(shouldSign = false) {
     return
   }
 
-  if (![form.s, form.o, form.p, form.i, form.e].every(value => value.trim())) {
-    showToast('Por favor, complete todas las secciones del SOAPIE antes de guardar.', 'error')
-    return
-  }
-
-  if (!form.a.trim() && planCuidados.value.length === 0) {
-    showToast('Seleccione al menos un diagnóstico NANDA para completar la sección Análisis.', 'error')
-    return
+  // Al guardar como borrador se permite dejar secciones SOAPIE pendientes
+  // (ej. esperando resultados de laboratorio o evaluación), pero para FIRMAR
+  // sí deben estar todas las secciones completas.
+  if (shouldSign) {
+    if (![form.s, form.o, form.a, form.p, form.i, form.e].every(value => value.trim())) {
+      showToast('Complete todas las secciones del SOAPIE (S, O, A, P, I, E) antes de firmar la nota.', 'error')
+      return
+    }
   }
 
   // Las intervenciones marcadas como "no realizada" deben explicar el motivo:

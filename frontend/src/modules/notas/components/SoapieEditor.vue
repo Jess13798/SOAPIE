@@ -185,7 +185,7 @@ const visibleTabs = computed(() =>
 const soapiePlaceholders: Record<string, string> = {
   s: 'Paciente refiere...',
   o: 'Hallazgos observables...',
-  a: 'Describa el análisis clínico del paciente o use el buscador NANDA debajo...',
+  a: 'Describa el análisis clínico del paciente...',
   p: 'Plan de acción...',
   i: 'Intervenciones realizadas...',
   e: 'Respuesta del paciente...',
