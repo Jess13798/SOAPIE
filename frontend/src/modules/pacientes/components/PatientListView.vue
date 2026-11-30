@@ -33,8 +33,40 @@
           $slots['inside-list'] ? 'xl:grid-cols-[280px_minmax(0,1fr)]' : ''
         ]"
       >
-        <div v-if="$slots['inside-list']" class="border-b border-slate-100 bg-white xl:border-b-0 xl:border-r xl:border-slate-100 max-h-56 xl:max-h-none xl:h-full min-h-0 overflow-hidden">
-          <slot name="inside-list" />
+        <!-- Historial de notas: fijo en escritorio (xl), acordeón desplegable con flecha en móvil/tablet -->
+        <div
+          v-if="$slots['inside-list']"
+          class="border-b border-slate-200 bg-white xl:border-b-0 xl:border-r xl:border-slate-100 xl:h-full min-h-0 overflow-hidden flex flex-col"
+        >
+          <!-- Barra tipo menú desplegable (solo móvil/tablet) -->
+          <button
+            type="button"
+            class="flex w-full items-center justify-between gap-2 bg-sky-700 px-4 py-2.5 text-left text-white transition-colors hover:bg-sky-600 xl:hidden"
+            :aria-expanded="mobileHistoryOpen"
+            @click="mobileHistoryOpen = !mobileHistoryOpen"
+          >
+            <span class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide">
+              <FileText class="h-4 w-4 text-sky-200" />
+              <span>Historial de Notas</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white">
+              <span>{{ mobileHistoryOpen ? 'Ocultar' : 'Desplegar' }}</span>
+              <ChevronDown
+                class="h-4 w-4 transition-transform duration-200"
+                :class="{ 'rotate-180': mobileHistoryOpen }"
+              />
+            </span>
+          </button>
+
+          <!-- Contenido desplegable en móvil/tablet, siempre visible en escritorio -->
+          <div
+            :class="[
+              'min-h-0 flex-1 overflow-hidden transition-all duration-200',
+              mobileHistoryOpen ? 'max-h-72 xl:max-h-none' : 'hidden xl:block'
+            ]"
+          >
+            <slot name="inside-list" />
+          </div>
         </div>
         <div class="min-w-0 self-stretch w-full flex flex-col h-full min-h-0">
             <!-- Vista móvil: tarjetas -->
@@ -42,7 +74,7 @@
               <div
                 v-for="(patient, index) in filteredPatients"
                 :key="'m-' + (patient.id || index)"
-                @click="$emit('select', patient)"
+                @click="onPatientClick(patient)"
                 :class="[
                   'rounded-lg border p-3 cursor-pointer transition-all',
                   selectedId === patient.id ? 'border-sky-500 bg-sky-50' : 'border-slate-200 bg-white'
@@ -174,7 +206,7 @@
                     v-for="(patient, index) in filteredPatients"
                     :key="patient.id || `patient-${index}`"
                     :data-patient-id="patient.id || ''"
-                    @click="$emit('select', patient)"
+                    @click="onPatientClick(patient)"
                     :class="[
                       'group transition-all cursor-pointer border-l-4',
                       selectedId === patient.id
@@ -311,6 +343,12 @@ const emit = defineEmits<{
 
 const pacientesSinCama = ref<PacienteSinCama[]>([])
 const loadingPacientesSinCama = ref(false)
+const mobileHistoryOpen = ref(false)
+
+function onPatientClick(patient: Patient) {
+  emit('select', patient)
+  mobileHistoryOpen.value = true
+}
 
 watch(
   () => [props.selectedId, props.pacientes.length],
