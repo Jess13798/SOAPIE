@@ -1,69 +1,127 @@
-<!-- Propósito: Componente visual del módulo "notas". -->
+<!-- Propósito: Cuadrícula moderna de Signos Vitales con separación de principales/secundarios y alerta visual. -->
 
 <template>
-  <!-- Signos Vitales: cuadrícula pareja (máximo 5 por fila). El encabezado
-       tiene altura fija para que ningún cuadro crezca si el nombre es largo.
-       Los opcionales se indican con la leyenda y el título del cuadro, sin
-       texto extra que rompa la alineación. -->
-  <section class="triaje-row px-0 py-1 bg-blue-50/10 bg-blue-color-print">
-    <div class="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-0.5">
-      <h4 class="text-[9px] font-black uppercase tracking-[0.08em] text-slate-500">
+  <section class="triaje-row py-1">
+    <!-- Encabezado compacto -->
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
+      <h4 class="text-xs font-bold uppercase tracking-wider text-sky-900">
         Signos vitales
       </h4>
-      <p class="text-[8px] font-bold uppercase tracking-wide text-slate-400">
-        <span class="text-amber-500">*</span> Obligatorio
-        <span class="mx-1 text-slate-300">·</span>
-        Sin <span class="text-amber-500">*</span> es opcional
-      </p>
+
+      <button
+        v-if="camposSecundarios.length > 0"
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 shadow-2xs transition-colors hover:border-sky-300 hover:bg-sky-100/70"
+        @click="mostrarSecundarios = !mostrarSecundarios"
+      >
+        <span>{{ mostrarSecundarios ? 'Ocultar medidas adicionales' : '+ Medidas y Hemoglucotest' }}</span>
+        <span
+          v-if="!mostrarSecundarios && secundariosConValor > 0"
+          class="rounded-full bg-sky-100 px-1.5 py-0.2 text-[10px] font-bold text-sky-800"
+        >
+          {{ secundariosConValor }}
+        </span>
+      </button>
     </div>
 
-    <div class="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-10">
+    <!-- Vitales principales (siempre visibles) -->
+    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
       <div
-        v-for="(label, key) in etiquetasVitals"
+        v-for="key in camposPrincipales"
         :key="key"
-        class="input-vitals flex flex-col overflow-hidden rounded-md border border-slate-200 bg-white text-center shadow-sm transition-colors hover:border-blue-300"
+        :class="[
+          'input-vitals flex flex-col justify-between rounded-xl border px-3 py-2 shadow-2xs transition-all focus-within:ring-2',
+          estadoCardClass(key)
+        ]"
         :title="esObligatorio(key) ? 'Obligatorio en este servicio' : 'Opcional en este servicio'"
       >
-        <div class="flex h-[19px] items-center justify-center border-b border-blue-700 bg-blue-600 px-1">
-          <label class="flex min-w-0 items-center justify-center gap-0.5 text-[9.5px] font-black uppercase leading-none text-white">
-            <span class="truncate">{{ label }}</span>
-            <span v-if="esObligatorio(key)" class="shrink-0 text-amber-300">*</span>
+        <div class="flex items-center justify-between gap-1">
+          <label
+            :for="`vital-${key}`"
+            class="truncate text-[10px] font-bold uppercase tracking-wide text-sky-800"
+          >
+            {{ etiquetasVitals[key] }}
           </label>
+          <span class="shrink-0 text-[10px] font-semibold text-sky-600/70">
+            {{ getVitalUnit(key) }}
+          </span>
         </div>
-        <div class="flex flex-1 items-center justify-center gap-1 px-1.5 py-1">
+
+        <div class="mt-1 flex items-baseline gap-1">
           <template v-if="key === 'presionArterial'">
             <input
+              :id="`vital-${key}`"
               type="text"
               inputmode="numeric"
               v-model="sis"
-              @input="sis = String(sis).replace(/[^0-9]/g, '')"
-              placeholder="-"
+              placeholder="120"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-[13px] font-extrabold text-slate-800 focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              @input="onSisInput"
+              @keydown="onSisKeydown"
             />
-            <span class="text-[16px] font-black leading-none text-slate-400">/</span>
+            <span class="text-base font-bold text-slate-300">/</span>
             <input
+              ref="diaInputRef"
               type="text"
               inputmode="numeric"
               v-model="dia"
-              @input="dia = String(dia).replace(/[^0-9]/g, '')"
-              placeholder="-"
+              placeholder="80"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-[13px] font-extrabold text-slate-800 focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              @input="dia = String(dia).replace(/[^0-9]/g, '').slice(0, 3)"
             />
           </template>
           <template v-else>
             <input
+              :id="`vital-${key}`"
               type="text"
-              :inputmode="['frecuenciaCardiaca', 'frecuenciaRespiratoria', 'spo2'].includes(key) ? 'numeric' : 'decimal'"
+              :inputmode="esEntero(key) ? 'numeric' : 'decimal'"
               v-model="(form as any)[key]"
-              @input="(form as any)[key] = String((form as any)[key] || '').replace(['frecuenciaCardiaca', 'frecuenciaRespiratoria', 'spo2'].includes(key) ? /[^0-9]/g : /[^0-9.]/g, '')"
               :placeholder="placeholderVitals[key]"
               :disabled="readOnly"
-              class="w-full min-w-0 border-none bg-transparent p-0 text-center text-[13px] font-extrabold text-slate-800 focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              class="w-full min-w-0 border-none bg-transparent p-0 text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+              @input="limpiarValor(key)"
             />
           </template>
-          <span class="shrink-0 text-[8px] font-bold text-slate-400">{{ getVitalUnit(key) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Medidas adicionales / Hemoglucotest (desplegable) -->
+    <div
+      v-if="mostrarSecundarios && camposSecundarios.length > 0"
+      class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
+    >
+      <div
+        v-for="key in camposSecundarios"
+        :key="key"
+        class="input-vitals flex flex-col justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 py-2 shadow-2xs transition-all focus-within:border-sky-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/15"
+        title="Opcional en este servicio"
+      >
+        <div class="flex items-center justify-between gap-1">
+          <label
+            :for="`vital-${key}`"
+            class="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500"
+          >
+            {{ etiquetasVitals[key] }}
+          </label>
+          <span class="shrink-0 text-[10px] font-semibold text-slate-400">
+            {{ getVitalUnit(key) }}
+          </span>
+        </div>
+
+        <div class="mt-1 flex items-baseline gap-1">
+          <input
+            :id="`vital-${key}`"
+            type="text"
+            :inputmode="esEntero(key) ? 'numeric' : 'decimal'"
+            v-model="(form as any)[key]"
+            :placeholder="placeholderVitals[key]"
+            :disabled="readOnly"
+            class="w-full min-w-0 border-none bg-transparent p-0 text-base font-extrabold text-slate-800 placeholder:font-normal placeholder:text-slate-300 focus:outline-none focus:ring-0 disabled:text-slate-800 disabled:opacity-100"
+            @input="limpiarValor(key)"
+          />
         </div>
       </div>
     </div>
@@ -71,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { NotaFormState } from '../notaForm'
 import { CAMPOS_OBLIGATORIOS_POR_DEFECTO, claveConfiguracionVital } from '../vitalesConfig'
 
@@ -84,11 +142,62 @@ const props = withDefaults(defineProps<{
   camposObligatorios: () => [...CAMPOS_OBLIGATORIOS_POR_DEFECTO],
 })
 
+const mostrarSecundarios = ref(false)
+const diaInputRef = ref<HTMLInputElement[] | HTMLInputElement | null>(null)
+
+const CLAVES_PRINCIPALES = [
+  'presionArterial',
+  'frecuenciaCardiaca',
+  'frecuenciaRespiratoria',
+  'temp',
+  'spo2',
+] as const
+
+const CLAVES_SECUNDARIAS = [
+  'peso',
+  'talla',
+  'pCefalico',
+  'pAbdominal',
+  'hemoglucotest',
+] as const
+
 function esObligatorio(key: string) {
   return props.camposObligatorios.includes(claveConfiguracionVital(key))
 }
 
-// Presión arterial dividida en SIS / DIA
+function esEntero(key: string) {
+  return ['frecuenciaCardiaca', 'frecuenciaRespiratoria', 'spo2'].includes(key)
+}
+
+function tieneValor(key: string) {
+  return String((props.form as any)[key] ?? '').trim().length > 0
+}
+
+// Incluye los 5 vitales clave más cualquier medida obligatoria del servicio (o con valor en modo lectura)
+const camposPrincipales = computed(() => {
+  const extras = CLAVES_SECUNDARIAS.filter(
+    (key) => esObligatorio(key) || (props.readOnly && tieneValor(key)),
+  )
+  return [...CLAVES_PRINCIPALES, ...extras]
+})
+
+// Medidas antropométricas y hemoglucotest que quedan plegadas cuando son opcionales
+const camposSecundarios = computed(() =>
+  CLAVES_SECUNDARIAS.filter((key) => !camposPrincipales.value.includes(key as any)),
+)
+
+// Cuenta cuántas medidas secundarias ya tienen un dato ingresado para mostrar el indicador
+const secundariosConValor = computed(() =>
+  camposSecundarios.value.filter((key) => tieneValor(key)).length,
+)
+
+// Filtra caracteres no numéricos al escribir en cada signo vital
+function limpiarValor(key: string) {
+  const regex = esEntero(key) ? /[^0-9]/g : /[^0-9.]/g
+  ;(props.form as any)[key] = String((props.form as any)[key] || '').replace(regex, '')
+}
+
+// Presión arterial dividida en SIS / DIA con salto automático a DIA
 const sis = computed({
   get: () => props.form.presionArterial.split('/')[0] || '',
   set: (val) => {
@@ -107,19 +216,107 @@ const dia = computed({
   },
 })
 
+function enfocarDia() {
+  const el = Array.isArray(diaInputRef.value) ? diaInputRef.value[0] : diaInputRef.value
+  el?.focus()
+}
+
+function onSisInput() {
+  const clean = String(sis.value).replace(/[^0-9]/g, '').slice(0, 3)
+  sis.value = clean
+  if (clean.length === 3) {
+    enfocarDia()
+  }
+}
+
+function onSisKeydown(event: KeyboardEvent) {
+  if (event.key === '/') {
+    event.preventDefault()
+    enfocarDia()
+  }
+}
+
+// Semáforo visual sutil para los 5 signos vitales clave
+function estadoVital(key: string): 'normal' | 'warning' | 'alert' {
+  if (key === 'presionArterial') {
+    const s = Number(sis.value)
+    const d = Number(dia.value)
+    if (!s && !d) return 'normal'
+    if ((s && (s < 85 || s >= 160)) || (d && (d < 55 || d >= 100))) return 'alert'
+    if ((s && (s < 90 || s >= 140)) || (d && (d < 60 || d >= 90))) return 'warning'
+    return 'normal'
+  }
+
+  const raw = String((props.form as any)[key] ?? '').trim()
+  if (!raw) return 'normal'
+  const val = Number(raw)
+  if (Number.isNaN(val)) return 'normal'
+
+  if (key === 'temp') {
+    if (val < 35.5 || val >= 38.5) return 'alert'
+    if (val < 36.0 || val >= 37.6) return 'warning'
+  } else if (key === 'spo2') {
+    if (val < 90) return 'alert'
+    if (val < 95) return 'warning'
+  } else if (key === 'frecuenciaCardiaca') {
+    if (val < 50 || val > 120) return 'alert'
+    if (val < 60 || val > 100) return 'warning'
+  } else if (key === 'frecuenciaRespiratoria') {
+    if (val < 10 || val > 28) return 'alert'
+    if (val < 12 || val > 20) return 'warning'
+  }
+  return 'normal'
+}
+
+function estadoCardClass(key: string) {
+  const estado = estadoVital(key)
+  if (estado === 'alert') {
+    return 'border-red-300 bg-red-50/50 focus-within:border-red-400 focus-within:ring-red-500/15'
+  }
+  if (estado === 'warning') {
+    return 'border-amber-300 bg-amber-50/50 focus-within:border-amber-400 focus-within:ring-amber-500/15'
+  }
+  return 'border-sky-200/90 bg-white hover:border-sky-300 focus-within:border-sky-500 focus-within:ring-sky-500/15'
+}
+
 const etiquetasVitals: Record<string, string> = {
-  peso: 'PESO', talla: 'TALLA', pCefalico: 'P. CEFÁLICO', pAbdominal: 'P. ABDOMINAL',
-  hemoglucotest: 'HEMOGLUCOTEST', presionArterial: 'PRESIÓN ART.', frecuenciaCardiaca: 'FREC. CARD.', frecuenciaRespiratoria: 'FREC. RESP.',
-  temp: 'TEMPERATURA', spo2: 'SAT. OXÍGENO'
+  peso: 'Peso',
+  talla: 'Talla',
+  pCefalico: 'P. Cefálico',
+  pAbdominal: 'P. Abdominal',
+  hemoglucotest: 'Hemoglucotest',
+  presionArterial: 'Presión Art.',
+  frecuenciaCardiaca: 'Frec. Card.',
+  frecuenciaRespiratoria: 'Frec. Resp.',
+  temp: 'Temperatura',
+  spo2: 'Sat. Oxígeno',
 }
 
 const placeholderVitals: Record<string, string> = {
-  peso: "-", talla: "-", pCefalico: "-", pAbdominal: "-", hemoglucotest: "-", presionArterial: "-", frecuenciaCardiaca: "-", frecuenciaRespiratoria: "-", temp: "36.6", spo2: "-"
+  peso: '—',
+  talla: '—',
+  pCefalico: '—',
+  pAbdominal: '—',
+  hemoglucotest: '—',
+  presionArterial: '120/80',
+  frecuenciaCardiaca: '—',
+  frecuenciaRespiratoria: '—',
+  temp: '36.6',
+  spo2: '—',
 }
 
 function getVitalUnit(key: string) {
   const units: Record<string, string> = {
-    peso: 'kg', talla: 'cm', pCefalico: 'cm', pAbdominal: 'cm', hemoglucotest: 'mg/dL', presionArterial: 'mmHg', frecuenciaCardiaca: 'lpm', frecuenciaRespiratoria: 'rpm', temp: '°C', spo2: '%'
+    peso: 'kg',
+    talla: 'cm',
+    pCefalico: 'cm',
+    pAbdominal: 'cm',
+    hemoglucotest: 'mg/dL',
+    presionArterial: 'mmHg',
+    frecuenciaCardiaca: 'lpm',
+    frecuenciaRespiratoria: 'rpm',
+    temp: '°C',
+    spo2: '%',
   }
   return units[key] || ''
 }

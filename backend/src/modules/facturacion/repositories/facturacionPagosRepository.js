@@ -1,3 +1,6 @@
+// Propósito: Repositorio para registrar cabeceras y detalles de pagos particulares (GalenHos / SIGH).
+// Se usa cuando el financiamiento de la cuenta tiene GeneraPago = 1 (ej. Tarifa A).
+
 const sql = require('mssql');
 const { executeProcedure, getPool } = require('../../../../dbHelper');
 
@@ -5,12 +8,14 @@ const SP_ORDEN_PAGO_AGREGAR = 'dbo.FactOrdenServicioPagosAgregar';
 const SP_SERVICIO_PAGO_AGREGAR = 'dbo.FacturacionServicioPagosAgregar';
 const INVALID_INPUT = 'FACTURACION_INVALID_INPUT';
 
+// Crea un error de repositorio con código tipado para manejo uniforme.
 function createRepositoryError(code, message) {
     const error = new Error(message);
     error.code = code;
     return error;
 }
 
+// Valida que un parámetro obligatorio sea un entero positivo válido para SQL Server.
 function enteroRequerido(value, fieldName) {
     const parsed = Number(value);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 2147483647) {
@@ -22,6 +27,7 @@ function enteroRequerido(value, fieldName) {
     return parsed;
 }
 
+// Valida un parámetro entero opcional, permitiendo null o vacío.
 function enteroOpcional(value, fieldName) {
     if (value === undefined || value === null || value === '') return null;
     const parsed = Number(value);

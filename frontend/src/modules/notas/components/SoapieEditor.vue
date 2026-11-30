@@ -1,80 +1,118 @@
-<!-- Propósito: Componente visual del módulo "notas". -->
+<!-- Propósito: Editor unificado en columna única (S → O → A → P → I → E) con paneles contextuales hacia abajo. -->
 
 <template>
-  <div>
-    <!-- Pestañas Clínicas SOAPIE -->
-    <div class="bg-blue-600 shadow-md">
-      <div class="flex items-center gap-7 px-5">
-        <button
-          v-for="tab in clinicalTabs"
-          :key="tab.id"
-          @click="activeTab = tab.id"
-          :class="[
-            'py-3 text-[11px] font-black uppercase tracking-wider transition-all border-b-[3px]',
-            activeTab === tab.id
-              ? 'border-white text-white'
-              : 'border-transparent text-blue-100/70 hover:text-white hover:bg-white/10 px-1'
-          ]"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-    </div>
+  <div ref="editorRef" class="flex flex-col gap-3">
+    <template v-for="tab in visibleTabs" :key="tab.id">
+      <div
+        :ref="(el) => setCardRef(tab.id, el as HTMLElement | null)"
+        :class="[
+          'flex flex-col rounded-xl border bg-white shadow-xs transition-all overflow-hidden',
+          activeTab === tab.id
+            ? 'border-sky-400 ring-2 ring-sky-500/15'
+            : 'border-slate-200 hover:border-slate-300'
+        ]"
+        @click="selectTab(tab.id)"
+      >
+        <!-- Cabecera compacta de la sección -->
+        <div class="flex items-center justify-between gap-2 border-b border-sky-100 bg-sky-50/80 px-3 py-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span
+              :class="[
+                'flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-xs font-black uppercase',
+                activeTab === tab.id
+                  ? 'bg-sky-600 text-white'
+                  : 'bg-sky-100 text-sky-800'
+              ]"
+            >
+              {{ tab.id }}
+            </span>
+            <label
+              :for="`soapie-${tab.id}`"
+              class="text-xs font-bold uppercase tracking-wide text-slate-700 cursor-pointer truncate"
+            >
+              {{ tab.label }}
+            </label>
+          </div>
 
-    <!-- Área de Texto SOAPIE -->
-    <div v-if="activeTab !== 'a' || permiteEditarAnalisis" class="pt-1 bg-slate-50/50">
-      <div class="border-x border-b border-slate-200 overflow-hidden shadow-sm h-[320px] bg-white flex">
-        <div class="w-16 bg-blue-50/50 flex items-center justify-center border-r border-slate-100">
-          <span class="text-4xl font-black text-blue-700 uppercase">{{ activeTab }}</span>
+          <!-- Indicador de dolor seleccionado en Plan con su carita y color -->
+          <span
+            v-if="tab.id === 'p' && painScore !== null && activeTab !== 'p'"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
+              painBadgeClass(painScore)
+            ]"
+          >
+            <WongBakerFace :score="painScore" size-class="h-4 w-4" />
+            <span>Dolor: {{ painScore }}/10</span>
+          </span>
         </div>
-        <div class="flex min-h-0 flex-1 flex-col">
-          <fieldset v-if="activeTab === 'p'" class="border-b border-slate-100 bg-sky-50/60 px-4 py-2">
-            <legend class="text-[10px] font-black uppercase tracking-wide text-slate-700">
-              Escala de caras Wong-Baker (opcional)
-            </legend>
-            <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              <button
-                v-for="face in WONG_BAKER_FACES"
-                :key="face.score"
-                type="button"
-                :disabled="readOnly"
-                :aria-label="`${face.score} de 10: ${face.meaning}`"
-                :aria-pressed="painScore === face.score"
-                :title="`${face.score}/10 — ${face.meaning}`"
-                :class="[
-                  'flex items-center justify-center gap-2 rounded-md border px-2 py-1.5 transition-colors disabled:cursor-default',
-                  painScore === face.score
-                    ? 'border-sky-700 bg-sky-100 text-sky-950 ring-1 ring-sky-600'
-                    : 'border-transparent bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50'
-                ]"
-                @click="painScore = painScore === face.score ? null : face.score"
-              >
-                <WongBakerFace :score="face.score" size-class="h-7 w-7" />
-                <span class="flex min-w-0 flex-col text-left">
-                  <span class="text-[10px] font-black">{{ face.score }}/10</span>
-                  <span class="whitespace-normal text-[10px] leading-tight">{{ face.meaning }}</span>
-                </span>
-              </button>
-            </div>
-          </fieldset>
-          <textarea
-            v-model="(form as any)[activeTab]"
-            :placeholder="(soapiePlaceholders as any)[activeTab]"
-            :disabled="readOnly"
-            class="min-h-0 w-full flex-1 border-none p-6 text-[13px] font-semibold text-slate-800 bg-transparent focus:ring-0 resize-none leading-relaxed placeholder:italic placeholder:text-slate-300 disabled:opacity-100 disabled:text-slate-800"
-          ></textarea>
+
+        <!-- Cuadro de texto principal (siempre arriba, nunca se desplaza al abrir paneles) -->
+        <textarea
+          :id="`soapie-${tab.id}`"
+          v-model="(form as any)[tab.id]"
+          :placeholder="(soapiePlaceholders as any)[tab.id]"
+          :disabled="readOnly"
+          rows="4"
+          class="min-h-[96px] w-full border-none bg-transparent px-3.5 py-3 text-[13px] font-medium text-slate-800 leading-relaxed focus:outline-none focus:ring-0 resize-y placeholder:italic placeholder:text-slate-400 disabled:opacity-100 disabled:text-slate-800"
+          @focus="selectTab(tab.id)"
+        ></textarea>
+
+        <!-- Escala de caras Wong-Baker debajo del texto (solo en Plan) -->
+        <fieldset
+          v-if="tab.id === 'p' && (activeTab === 'p' || (readOnly && painScore !== null))"
+          class="border-t border-slate-100 bg-sky-50/60 px-3 py-2"
+        >
+          <legend class="text-[10px] font-black uppercase tracking-wide text-slate-700 mb-1.5">
+            Escala de caras Wong-Baker (opcional)
+          </legend>
+          <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            <button
+              v-for="face in WONG_BAKER_FACES"
+              :key="face.score"
+              type="button"
+              :disabled="readOnly"
+              :aria-label="`${face.score} de 10: ${face.meaning}`"
+              :aria-pressed="painScore === face.score"
+              :title="`${face.score}/10 — ${face.meaning}`"
+              :class="[
+                'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors disabled:cursor-default',
+                painScore === face.score
+                  ? 'border-sky-700 bg-sky-100 text-sky-950 ring-1 ring-sky-600'
+                  : 'border-transparent bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50'
+              ]"
+              @click.stop="painScore = painScore === face.score ? null : face.score"
+            >
+              <WongBakerFace :score="face.score" size-class="h-6 w-6" />
+              <span class="flex min-w-0 flex-col text-left">
+                <span class="text-[10px] font-black leading-none">{{ face.score }}/10</span>
+                <span class="whitespace-normal text-[9px] leading-tight text-slate-500">{{ face.meaning }}</span>
+              </span>
+            </button>
+          </div>
+        </fieldset>
+
+        <!-- Panel contextual siempre visible debajo del texto (NANDA en A, Servicios CPT en P) -->
+        <div
+          v-if="$slots[`after-${tab.id}`]"
+          class="border-t border-slate-100 bg-slate-50/50 p-3"
+        >
+          <slot :name="`after-${tab.id}`" />
         </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { NotaFormState } from '../notaForm'
 import { WONG_BAKER_FACES, type WongBakerScore } from '../wongBaker'
 import WongBakerFace from './WongBakerFace.vue'
 
-defineProps<{
+type SectionId = 's' | 'o' | 'a' | 'p' | 'i' | 'e'
+
+const props = defineProps<{
   form: NotaFormState
   readOnly?: boolean
   // Cuando es false, el textarea de Análisis se oculta en notas nuevas sin
@@ -83,9 +121,53 @@ defineProps<{
 }>()
 
 // Sección SOAPIE activa. Se sincroniza con el padre (v-model:section) para que
-// el selector de plan de cuidados sepa a qué sección agregar el NANDA/NOC/NIC.
-const activeTab = defineModel<'s' | 'o' | 'a' | 'p' | 'i' | 'e'>('section', { default: 's' })
+// los paneles contextuales (NANDA en A, Wong-Baker y CPT en P) se desplieguen hacia abajo.
+const activeTab = defineModel<SectionId | null>('section', { default: null })
 const painScore = defineModel<WongBakerScore | null>('painScore', { default: null })
+
+const editorRef = ref<HTMLElement | null>(null)
+const cardRefs: Partial<Record<SectionId, HTMLElement | null>> = {}
+
+function setCardRef(id: SectionId, el: HTMLElement | null) {
+  cardRefs[id] = el
+}
+
+function selectTab(id: SectionId) {
+  const changed = activeTab.value !== id
+  activeTab.value = id
+  if (!changed) return
+
+  nextTick(() => {
+    cardRefs[id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  })
+}
+
+function handleClickOutside(event: MouseEvent) {
+  if (!activeTab.value) return
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  // No cerrar si el clic fue dentro del editor o dentro del desplegable NANDA teleportado al body
+  if (editorRef.value?.contains(target)) return
+  if (target.closest('#nanda-resultados')) return
+  activeTab.value = null
+}
+
+onMounted(() => {
+  window.addEventListener('mousedown', handleClickOutside)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', handleClickOutside)
+})
+
+function painBadgeClass(score: WongBakerScore) {
+  if (score === 0) return 'border-emerald-300 bg-emerald-50 text-emerald-800'
+  if (score === 2) return 'border-lime-300 bg-lime-50 text-lime-800'
+  if (score === 4) return 'border-yellow-300 bg-yellow-50 text-yellow-800'
+  if (score === 6) return 'border-amber-300 bg-amber-50 text-amber-800'
+  if (score === 8) return 'border-orange-300 bg-orange-50 text-orange-800'
+  return 'border-red-300 bg-red-50 text-red-800'
+}
 
 const clinicalTabs = [
   { id: 's', label: 'Subjetivo' },
@@ -96,12 +178,16 @@ const clinicalTabs = [
   { id: 'e', label: 'Evaluación' },
 ] as const
 
+const visibleTabs = computed(() =>
+  clinicalTabs.filter((tab) => tab.id !== 'a' || props.permiteEditarAnalisis),
+)
+
 const soapiePlaceholders: Record<string, string> = {
-  s: "Paciente refiere...",
-  o: "Hallazgos observables...",
-  a: "Describa el análisis clínico del paciente. Puede escribirlo directamente o usar el buscador NANDA opcional que aparece debajo.",
-  p: "Plan de acción...",
-  i: "Intervenciones realizadas...",
-  e: "Respuesta del paciente..."
+  s: 'Paciente refiere...',
+  o: 'Hallazgos observables...',
+  a: 'Describa el análisis clínico del paciente o use el buscador NANDA debajo...',
+  p: 'Plan de acción...',
+  i: 'Intervenciones realizadas...',
+  e: 'Respuesta del paciente...',
 }
 </script>

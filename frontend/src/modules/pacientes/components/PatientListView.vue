@@ -138,6 +138,7 @@
                   <tr
                     v-for="(patient, index) in filteredPatients"
                     :key="patient.id || `patient-${index}`"
+                    :data-patient-id="patient.id || ''"
                     @click="$emit('select', patient)"
                     :class="[
                       'group transition-all cursor-pointer border-l-4',
@@ -240,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import {
   ChevronDown, FileText, Users, Plus, Pencil,
   User, Settings2, HeartPulse, Book
@@ -275,6 +276,17 @@ const emit = defineEmits<{
 
 const pacientesSinCama = ref<PacienteSinCama[]>([])
 const loadingPacientesSinCama = ref(false)
+
+watch(
+  () => [props.selectedId, props.pacientes.length],
+  () => {
+    if (!props.selectedId) return
+    nextTick(() => {
+      const row = document.querySelector(`tr[data-patient-id="${CSS.escape(props.selectedId!)}"]`)
+      row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  },
+)
 
 const servicioNombreSeleccionado = computed(() => {
   if (!props.servicioSeleccionado) return ''
