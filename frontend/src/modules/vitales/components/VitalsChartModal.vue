@@ -1,31 +1,31 @@
 <!-- Propósito: Componente visual del módulo "vitales". -->
 
 <template>
-  <div v-if="isOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-4">
+  <div v-if="isOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-2 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('close')"></div>
 
-    <div class="relative w-full max-w-6xl transform overflow-hidden rounded-xl bg-white shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
+    <div class="relative w-full max-w-6xl transform overflow-hidden rounded-xl bg-white shadow-2xl border border-slate-200 flex flex-col max-h-[92vh]">
       <!-- Header -->
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
-        <div class="flex items-center gap-3">
-          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 shadow-sm text-white">
+      <div class="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 bg-slate-50">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 shadow-sm text-white">
             <Activity class="h-5 w-5" />
           </div>
-          <div>
-            <h3 class="text-lg font-black text-slate-800 uppercase tracking-tight leading-none">Gráfica de Vitales Básicos</h3>
-            <p class="text-[11px] font-bold text-slate-400 mt-1 uppercase">Sat. oxígeno, Presión arterial, Temp y Pulso — por fecha y hora</p>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-lg font-black text-slate-800 uppercase tracking-tight leading-none truncate">Gráfica de Vitales Básicos</h3>
+            <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 mt-1 uppercase truncate">Sat. oxígeno, Presión arterial, Temp y Pulso — por fecha y hora</p>
           </div>
         </div>
-        <button @click="$emit('close')" class="rounded-md p-1.5 bg-slate-200 text-slate-600 hover:bg-red-500 hover:text-white transition-all shadow-sm">
+        <button @click="$emit('close')" class="shrink-0 rounded-md p-1.5 bg-slate-200 text-slate-600 hover:bg-red-500 hover:text-white transition-all shadow-sm">
           <X class="h-4 w-4 stroke-[3px]" />
         </button>
       </div>
 
       <!-- Body -->
-      <div class="flex-1 min-h-0 overflow-auto p-4">
-        <div class="flex gap-4">
+      <div class="flex-1 min-h-0 overflow-auto p-3 sm:p-4">
+        <div class="flex flex-col md:flex-row gap-4">
           <!-- Left panel: fixed data -->
-          <div class="w-44 shrink-0 border border-slate-200 rounded-lg bg-slate-50 p-3 text-[11px]">
+          <div class="w-full md:w-44 shrink-0 border border-slate-200 rounded-lg bg-slate-50 p-3 text-[11px]">
             <div class="mb-2 text-[9px] font-black uppercase tracking-wider text-slate-500">Datos fijos</div>
             <div class="space-y-1.5">
               <div>

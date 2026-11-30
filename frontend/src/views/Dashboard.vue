@@ -71,7 +71,7 @@
             @edit-draft="handleEditDraft($event, selectedPatient)"
             @cambio-servicio="cambiarServicio"
             @view-bed="handleViewBed"
-            @view-transfer="handleViewTransfer"
+            @view-transfer="onViewTransfer"
             @view-vitals-history="handleViewVitalsHistory"
             @assign-bed="handleAssignBed"
             @view-total="handleViewTotalBeds"
@@ -174,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Menu, X } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria } from '@/types'
 import type { PacienteBusqueda } from '@/services/api'
@@ -260,6 +260,40 @@ const {
 // 4. Estado de Navegación y UI
 const activeView = ref('pacientes')
 const notaError = ref('')
+let notaErrorTimer: ReturnType<typeof setTimeout> | null = null
+let notaErrorClickHandler: (() => void) | null = null
+
+function limpiarListenersAlerta() {
+  if (notaErrorTimer) {
+    clearTimeout(notaErrorTimer)
+    notaErrorTimer = null
+  }
+  if (notaErrorClickHandler) {
+    window.removeEventListener('mousedown', notaErrorClickHandler)
+    notaErrorClickHandler = null
+  }
+}
+
+watch(notaError, (msg) => {
+  limpiarListenersAlerta()
+  if (msg) {
+    notaErrorTimer = setTimeout(() => {
+      notaError.value = ''
+    }, 4500)
+    // Registra el cierre al primer clic en el siguiente tick para no capturar el clic que abrió la alerta
+    setTimeout(() => {
+      if (!notaError.value) return
+      notaErrorClickHandler = () => {
+        notaError.value = ''
+      }
+      window.addEventListener('mousedown', notaErrorClickHandler, { once: true })
+    }, 0)
+  }
+})
+
+onBeforeUnmount(() => {
+  limpiarListenersAlerta()
+})
 const isSavingNote = ref(false)
 const patientForVitalsHistory = ref<Patient | null>(null)
 const isVitalsHistoryOpen = ref(false)
@@ -267,6 +301,19 @@ const isVitalsHistoryOpen = ref(false)
 function handleViewVitalsHistory(patient: Patient) {
   patientForVitalsHistory.value = patient
   isVitalsHistoryOpen.value = true
+}
+
+// Bloquea el traslado si el paciente tiene una nota de enfermería borrador sin firmar
+function onViewTransfer(patient: Patient) {
+  const tieneNotaPendiente = notas.value.some(
+    (n) => String(n.pacienteId) === String(patient.id) && !n.isFirmada,
+  )
+  if (tieneNotaPendiente) {
+    notaError.value = `No se puede trasladar a ${patient.nombreCompleto || patient.apellido} porque tiene una nota de enfermería pendiente sin firmar.`
+    return
+  }
+  notaError.value = ''
+  handleViewTransfer(patient)
 }
 const {
   sidebarOpen,

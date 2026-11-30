@@ -388,8 +388,13 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
         ? ahora
         : sqlDateTime(nota.fecha, nota.hora, 'fecha y hora de inicio');
 
-    const plan = requiredClinicalText(nota.plan, 'Plan');
-    const wongBaker = normalizeWongBakerScore(nota.wongBakerScore, plan);
+    const fechaFin = getSignedDateTime(nota);
+    const esFirma = fechaFin !== null;
+    const textoOpcional = (val) => (typeof val === 'string' ? val : '');
+    const planRaw = esFirma
+        ? requiredClinicalText(nota.plan, 'Plan')
+        : textoOpcional(nota.plan);
+    const wongBaker = normalizeWongBakerScore(nota.wongBakerScore, planRaw);
     const valores = {
         idNota,
         idCuenta,
@@ -399,15 +404,15 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
         // El turno se DERIVA de la hora de la nota; el usuario ya no lo elige.
         turno: turnoDesdeHora(fechaInicio),
         fechaInicio,
-        fechaFin: getSignedDateTime(nota),
-        subjetivo: requiredClinicalText(nota.subjetivo, 'Subjetivo'),
-        objetivo: requiredClinicalText(nota.objetivo, 'Objetivo'),
-        analisis: typeof nota.analisis === 'string' ? nota.analisis : '',
-        plan: requiredClinicalText(wongBaker.plan, 'Plan'),
+        fechaFin,
+        subjetivo: esFirma ? requiredClinicalText(nota.subjetivo, 'Subjetivo') : textoOpcional(nota.subjetivo),
+        objetivo: esFirma ? requiredClinicalText(nota.objetivo, 'Objetivo') : textoOpcional(nota.objetivo),
+        analisis: textoOpcional(nota.analisis),
+        plan: esFirma ? requiredClinicalText(wongBaker.plan, 'Plan') : textoOpcional(wongBaker.plan),
         wongBakerScore: wongBaker.score,
         serviciosPlanificados: normalizeServiciosPlanificados(nota.serviciosPlanificados || []),
-        intervencion: requiredClinicalText(nota.intervencion, 'Intervención'),
-        evaluacion: requiredClinicalText(nota.evaluacion, 'Evaluación'),
+        intervencion: esFirma ? requiredClinicalText(nota.intervencion, 'Intervención') : textoOpcional(nota.intervencion),
+        evaluacion: esFirma ? requiredClinicalText(nota.evaluacion, 'Evaluación') : textoOpcional(nota.evaluacion),
         signosVitales: {
             peso: nullableDecimal(signos.peso, 'peso'),
             talla: nullableDecimal(signos.talla, 'talla'),
@@ -424,8 +429,8 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
         fechaHora: ahora,
     };
 
-    if (!valores.analisis.trim() && valores.planCuidados.length === 0) {
-        throw inputError('La sección Análisis requiere texto o al menos un diagnóstico NANDA.');
+    if (esFirma && !valores.analisis.trim() && valores.planCuidados.length === 0) {
+        throw inputError('Complete la sección Análisis antes de firmar la nota.');
     }
 
     if (idNota === null) {
