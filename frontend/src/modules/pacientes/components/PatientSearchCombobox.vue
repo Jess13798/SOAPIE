@@ -212,7 +212,8 @@ function onKeydown(e: KeyboardEvent) {
     mover(-1)
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    const paciente = resultados.value[indiceResaltado.value]
+    const idx = indiceResaltado.value >= 0 ? indiceResaltado.value : 0
+    const paciente = resultados.value[idx]
     if (paciente) seleccionar(paciente)
   }
 }

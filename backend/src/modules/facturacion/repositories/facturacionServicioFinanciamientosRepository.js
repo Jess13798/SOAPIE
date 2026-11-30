@@ -1,15 +1,20 @@
+// Propósito: Repositorio para registrar financiamientos de servicios CPT en GalenHos (SIGH).
+// Se usa para cuentas cubiertas por SIS, SOAT, Estrategia y convenios (GeneraPago = 0).
+
 const sql = require('mssql');
 const { executeProcedure } = require('../../../../dbHelper');
 
 const PROCEDURE = 'dbo.FacturacionServicioFinanciamientosAgregar';
 const INVALID_INPUT = 'FACTURACION_INVALID_INPUT';
 
+// Crea un error de repositorio con código tipado para manejo uniforme.
 function createRepositoryError(code, message) {
     const error = new Error(message);
     error.code = code;
     return error;
 }
 
+// Valida que un parámetro obligatorio sea un entero positivo válido para SQL Server.
 function enteroRequerido(value, fieldName) {
     const parsed = Number(value);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 2147483647) {
@@ -21,6 +26,7 @@ function enteroRequerido(value, fieldName) {
     return parsed;
 }
 
+// Valida un parámetro entero opcional, permitiendo null o vacío.
 function enteroOpcional(value, fieldName) {
     if (value === undefined || value === null || value === '') return null;
     const parsed = Number(value);

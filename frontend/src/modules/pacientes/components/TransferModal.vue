@@ -2,27 +2,29 @@
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen && patient" class="fixed inset-0 z-50 flex items-center justify-center">
-      <div class="absolute inset-0 bg-black/50" @click="$emit('close')"></div>
+    <div v-if="isOpen && patient" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="$emit('close')"></div>
 
-      <div class="relative z-10 w-[86vw] max-w-2xl max-h-[90vh] overflow-visible rounded-xl bg-white shadow-2xl flex flex-col">
-        <div class="flex items-center justify-between border-b border-emerald-700 bg-emerald-800 px-4 py-2.5">
+      <div class="relative z-10 flex max-h-[90vh] w-[92vw] max-w-2xl flex-col overflow-visible rounded-2xl border border-emerald-200/80 bg-white shadow-2xl">
+        <!-- Header -->
+        <div class="flex items-center justify-between rounded-t-2xl border-b border-emerald-950/40 bg-gradient-to-r from-emerald-900 to-emerald-800 px-5 py-3">
           <div class="flex items-center gap-3">
-            <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-white">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/20">
               <ArrowLeftRight class="h-5 w-5" />
             </div>
             <div>
-              <h5 class="text-lg font-bold text-white">Transferencia de Paciente</h5>
+              <h5 class="text-base font-bold text-white tracking-tight">Transferencia de Paciente</h5>
             </div>
           </div>
-          <div class="flex items-center gap-3">
-            <div class="inline-flex items-center gap-2 rounded-full border border-emerald-400/60 bg-emerald-700/40 px-3 py-1.5 text-[12px] font-semibold text-emerald-50 shadow-inner">
-              <Clock3 class="h-4 w-4 text-emerald-100" />
-              <span>{{ fechaHoraActual }}</span>
+          <div class="flex items-center gap-2.5">
+            <div class="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-50">
+              <Clock3 class="h-3.5 w-3.5 text-emerald-200" />
+              <span class="tabular-nums">{{ fechaHoraActual }}</span>
             </div>
             <button
+              type="button"
               @click="$emit('close')"
-              class="rounded-lg p-2 text-emerald-100 hover:bg-emerald-700 hover:text-white"
+              class="rounded-lg p-1.5 text-emerald-100 transition-colors hover:bg-white/15 hover:text-white"
               aria-label="Cerrar"
             >
               <X class="h-5 w-5" />
@@ -30,26 +32,33 @@
           </div>
         </div>
 
-        <div class="flex-1 overflow-visible px-5 pb-5 pt-3 space-y-3">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pb-3 mb-3 border-b border-slate-200">
-            <div class="flex flex-col gap-0.5">
-              <span class="text-[11px] font-semibold text-slate-500 uppercase">PACIENTE</span>
-              <span class="text-sm font-bold text-slate-800">{{ patient.apellido }}</span>
+        <!-- Datos del paciente -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/60 px-5 py-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white shadow-xs">
+              {{ (patient.apellido || '').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'PA' }}
             </div>
-            <div class="flex flex-col gap-0.5 md:items-center md:text-center">
-              <span class="text-[11px] font-semibold text-slate-500 uppercase">SERVICIO ACTUAL</span>
-              <span class="text-sm font-bold text-slate-800">{{ patient.servicio || 'N/D' }}</span>
+            <div class="min-w-0 leading-tight">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700/80">Paciente</span>
+              <span class="block truncate text-sm font-bold text-slate-800">{{ patient.apellido }}</span>
             </div>
           </div>
+          <div class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 bg-white px-2.5 py-1 text-xs shadow-2xs">
+            <span class="font-semibold text-emerald-700">Servicio actual</span>
+            <span class="font-bold text-slate-800">{{ patient.servicio || 'N/D' }}</span>
+          </div>
+        </div>
 
-          <div class="grid grid-cols-1 gap-4">
-            <label class="block text-sm font-semibold text-slate-700 relative">
-              SERVICIO DE DESTINO
+        <!-- Body -->
+        <div class="flex-1 overflow-visible bg-emerald-50/60 p-5">
+          <div class="space-y-4 rounded-xl border border-emerald-200/80 bg-white p-4 shadow-2xs">
+            <label class="relative block text-xs font-bold uppercase tracking-wide text-emerald-800">
+              Servicio de destino
               <input
                 v-model="servicioSearch"
                 type="text"
-                placeholder="Escriba o seleccione servicio"
-                class="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-200"
+                placeholder="Escriba o seleccione servicio..."
+                class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 shadow-2xs outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                 :readonly="!!servicioSeleccionadoNombre && !editandoServicio"
                 @focus="openServiciosDropdown()"
                 @click="openServiciosDropdown()"
@@ -58,27 +67,27 @@
               />
               <div
                 v-if="showServicios"
-                class="absolute z-30 mt-1 w-full max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg"
+                class="absolute z-30 mt-1 max-h-52 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5"
               >
                 <button
                   v-for="srv in filteredServicios"
                   :key="srv.IdServicio"
                   type="button"
-                  class="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-emerald-50"
+                  class="block w-full rounded-lg px-3 py-2 text-left text-sm font-normal normal-case text-slate-700 transition-colors hover:bg-emerald-50"
                   @mousedown.prevent="selectServicio(String(srv.IdServicio), srv.Nombre)"
                 >
                   {{ srv.Nombre }}
                 </button>
-                <div v-if="filteredServicios.length === 0" class="px-3 py-2 text-xs text-slate-400">
+                <div v-if="filteredServicios.length === 0" class="px-3 py-2 text-xs font-normal normal-case text-slate-400">
                   Sin resultados
                 </div>
               </div>
             </label>
 
-            <label class="block text-sm font-semibold text-slate-700">
-              DIAGNOSTICO
-              <div class="flex items-center gap-1 text-[11px] font-semibold text-slate-500 uppercase mt-1 pl-2">
-                <span class="min-w-[60px] pl-2">Cie10</span>
+            <label class="block text-xs font-bold uppercase tracking-wide text-emerald-800">
+              Diagnóstico
+              <div class="mt-1 flex items-center gap-1 pl-2 text-[10px] font-semibold uppercase text-slate-400">
+                <span class="min-w-[60px] pl-2">CIE10</span>
                 <span class="min-w-[16px] text-center">Tipo</span>
                 <span class="flex-1 pl-4">Descripción</span>
               </div>
@@ -86,8 +95,8 @@
                 <input
                   v-model="diagnosticoSearch"
                   type="text"
-                  placeholder="Escriba o seleccione diagnóstico"
-                  class="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-200 font-mono leading-tight"
+                  placeholder="Escriba o seleccione diagnóstico..."
+                  class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-sm font-medium leading-tight text-slate-800 shadow-2xs outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                   :readonly="!!diagnosticoSeleccionadoResumen && !editandoDiagnostico"
                   @focus="openDiagnosticosDropdown"
                   @click="openDiagnosticosDropdown"
@@ -96,41 +105,41 @@
                 />
                 <div
                   v-if="showDiagnosticos"
-                  class="absolute z-50 mt-1 w-full max-h-60 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg"
+                  class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5"
                 >
-                  <div class="sticky top-0 flex items-center gap-1 px-3 py-2 text-[11px] font-semibold text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
-                    <span class="min-w-[60px] pl-2">Cie10</span>
+                  <div class="sticky top-0 flex items-center gap-1 border-b border-emerald-100 bg-emerald-50/90 px-3 py-2 text-[10px] font-bold uppercase text-emerald-800">
+                    <span class="min-w-[60px] pl-2">CIE10</span>
                     <span class="min-w-[16px] text-center">Tipo</span>
-                <span class="flex-1 pl-4">Descripción</span>
+                    <span class="flex-1 pl-4">Descripción</span>
                   </div>
-                  <div v-if="loadingDiagnosticos" class="px-3 py-2 text-xs text-slate-500">Cargando...</div>
-                  <div v-else-if="diagnosticosError" class="px-3 py-2 text-xs text-red-500">{{ diagnosticosError }}</div>
+                  <div v-if="loadingDiagnosticos" class="px-3 py-2 text-xs font-normal normal-case text-slate-500">Cargando...</div>
+                  <div v-else-if="diagnosticosError" class="px-3 py-2 text-xs font-normal normal-case text-red-500">{{ diagnosticosError }}</div>
                   <template v-else>
                     <button
                       v-for="diag in filteredDiagnosticos"
                       :key="diag.IdDiagnostico + '-' + diag.CodigoCIE10"
                       type="button"
-                      class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-slate-700 hover:bg-emerald-50"
+                      class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm font-normal normal-case text-slate-700 transition-colors hover:bg-emerald-50"
                       @mousedown.prevent="selectDiagnostico(diag)"
                     >
-                      <div class="min-w-[60px] font-semibold text-slate-800">{{ diag.CodigoCIE10 }}</div>
-                      <div class="min-w-[16px] text-center text-sm text-slate-600">({{ diag.Codigo }})</div>
-                      <div class="flex-1 text-sm text-slate-700 leading-tight flex items-center">{{ diag.Descripcion }}</div>
+                      <div class="min-w-[60px] font-semibold text-emerald-800">{{ diag.CodigoCIE10 }}</div>
+                      <div class="min-w-[16px] text-center text-sm text-slate-500">({{ diag.Codigo }})</div>
+                      <div class="flex flex-1 items-center text-sm leading-tight text-slate-700">{{ diag.Descripcion }}</div>
                     </button>
-                    <div v-if="filteredDiagnosticos.length === 0" class="px-3 py-2 text-xs text-slate-400">Sin resultados</div>
+                    <div v-if="filteredDiagnosticos.length === 0" class="px-3 py-2 text-xs font-normal normal-case text-slate-400">Sin resultados</div>
                   </template>
                 </div>
               </div>
             </label>
 
-            <label class="block text-sm font-semibold text-slate-700">
-              MEDICO QUE ORDNEDA
+            <label class="block text-xs font-bold uppercase tracking-wide text-emerald-800">
+              Médico que ordena
               <div class="relative">
                 <input
                   v-model="medicoSearch"
                   type="text"
-                  placeholder="Nombre del médico"
-                  class="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-emerald-400 focus:ring-2 focus:ring-emerald-200"
+                  placeholder="Nombre del médico..."
+                  class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 shadow-2xs outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
                   :readonly="!!medicoSeleccionadoNombre && !editandoMedico"
                   @focus="openMedicosDropdown"
                   @click="openMedicosDropdown"
@@ -139,43 +148,46 @@
                 />
                 <div
                   v-if="showMedicos"
-                  class="absolute z-40 mt-1 w-full max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg"
+                  class="absolute z-40 mt-1 max-h-52 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl ring-1 ring-black/5"
                 >
-                  <div v-if="loadingMedicos" class="px-3 py-2 text-xs text-slate-500">Cargando...</div>
-                  <div v-else-if="medicosError" class="px-3 py-2 text-xs text-red-500">{{ medicosError }}</div>
+                  <div v-if="loadingMedicos" class="px-3 py-2 text-xs font-normal normal-case text-slate-500">Cargando...</div>
+                  <div v-else-if="medicosError" class="px-3 py-2 text-xs font-normal normal-case text-red-500">{{ medicosError }}</div>
                   <template v-else>
                     <button
                       v-for="med in filteredMedicos"
                       :key="med.IdMedico"
                       type="button"
-                      class="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-emerald-50"
+                      class="block w-full rounded-lg px-3 py-2 text-left text-sm font-normal normal-case text-slate-700 transition-colors hover:bg-emerald-50"
                       @mousedown.prevent="selectMedico(med)"
                     >
                       {{ med.Medico }}
                     </button>
-                    <div v-if="filteredMedicos.length === 0" class="px-3 py-2 text-xs text-slate-400">Sin resultados</div>
+                    <div v-if="filteredMedicos.length === 0" class="px-3 py-2 text-xs font-normal normal-case text-slate-400">Sin resultados</div>
                   </template>
                 </div>
               </div>
             </label>
-
-            <div class="flex justify-end gap-2 pt-1">
-              <button
-                @click="submit"
-                :disabled="!formCompleto || isSubmitting"
-                class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-emerald-400"
-              >
-                {{ isSubmitting ? 'Guardando transferencia...' : 'Guardar transferencia' }}
-              </button>
-              <button
-                @click="$emit('close')"
-                class="rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-300"
-              >
-                Cancelar
-              </button>
-            </div>
           </div>
-      </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="flex items-center justify-end gap-2.5 rounded-b-2xl border-t border-emerald-100 bg-white px-5 py-3">
+          <button
+            type="button"
+            @click="$emit('close')"
+            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="submit"
+            :disabled="!formCompleto || isSubmitting"
+            class="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {{ isSubmitting ? 'Guardando transferencia...' : 'Guardar transferencia' }}
+          </button>
+        </div>
       </div>
     </div>
   </Teleport>

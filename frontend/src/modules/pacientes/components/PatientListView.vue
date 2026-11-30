@@ -33,7 +33,7 @@
           $slots['inside-list'] ? 'xl:grid-cols-[280px_minmax(0,1fr)]' : ''
         ]"
       >
-        <div v-if="$slots['inside-list']" class="border-b border-slate-100 bg-white xl:border-b-0 xl:border-r xl:border-slate-100 h-full min-h-0 overflow-hidden">
+        <div v-if="$slots['inside-list']" class="border-b border-slate-100 bg-white xl:border-b-0 xl:border-r xl:border-slate-100 max-h-56 xl:max-h-none xl:h-full min-h-0 overflow-hidden">
           <slot name="inside-list" />
         </div>
         <div class="min-w-0 self-stretch w-full flex flex-col h-full min-h-0">
@@ -71,16 +71,21 @@
                   <span>Historia: <span class="font-bold text-slate-700">{{ patient.historiaClinica }}</span></span>
                   <span>Cuenta: <span class="font-bold text-slate-700">{{ patient.numCuenta }}</span></span>
                 </div>
-                <div class="mt-2 flex items-center justify-end gap-2">
+                <div class="mt-2.5 flex items-center justify-end gap-2">
                   <template v-if="patient.numCuenta">
-                    <button type="button" class="rounded-full bg-sky-600 p-1.5 text-white" title="Historial vitales" @click.stop="$emit('view-vitals-history', patient)">
-                      <Book class="h-4 w-4" />
+                    <BedActionMenu
+                      :patient="patient"
+                      @view-bed="$emit('view-bed', $event)"
+                      @view-transfer="$emit('view-transfer', $event)"
+                    />
+                    <button type="button" class="flex items-center justify-center rounded-full bg-sky-600 p-2 text-white shadow-sm hover:bg-sky-700" title="Historial vitales" @click.stop="$emit('view-vitals-history', patient)">
+                      <Book class="h-5 w-5" />
                     </button>
-                    <button v-if="draftNoteForPatient(patient.id)" type="button" class="rounded-full bg-orange-500 p-1.5 text-white" title="Modificar borrador" @click.stop="$emit('edit-draft', draftNoteForPatient(patient.id)!)">
-                      <Pencil class="h-4 w-4" />
+                    <button v-if="draftNoteForPatient(patient.id)" type="button" class="flex items-center justify-center rounded-full bg-orange-500 p-2 text-white shadow-sm hover:bg-orange-600" title="Modificar borrador" @click.stop="$emit('edit-draft', draftNoteForPatient(patient.id)!)">
+                      <Pencil class="h-5 w-5" />
                     </button>
-                    <button v-if="!draftNoteForPatient(patient.id)" type="button" class="rounded-full bg-emerald-500 p-1.5 text-white" title="Nueva nota" @click.stop="$emit('new-note', patient)">
-                      <Plus class="h-4 w-4" />
+                    <button v-if="!draftNoteForPatient(patient.id)" type="button" class="flex items-center justify-center rounded-full bg-emerald-500 p-2 text-white shadow-sm hover:bg-emerald-600" title="Nueva nota" @click.stop="$emit('new-note', patient)">
+                      <Plus class="h-5 w-5" />
                     </button>
                   </template>
                 </div>
@@ -108,10 +113,40 @@
                         Cama / Cuenta <ChevronDown class="h-3 w-3" />
                       </div>
                     </th>
-                    <th class="bg-sky-700 px-3 py-2 text-left text-[10px] font-bold text-white uppercase tracking-wider">
-                      <div class="flex items-center gap-1 cursor-pointer hover:text-white/90">
-                        <User class="h-3.5 w-3.5" />
-                        Paciente <ChevronDown class="h-3 w-3" />
+                    <th class="relative bg-sky-700 px-3 py-2 text-left text-[10px] font-bold text-white uppercase tracking-wider">
+                      <div ref="sortMenuRef" class="relative inline-block">
+                        <button
+                          type="button"
+                          class="flex items-center gap-1 cursor-pointer hover:text-white/90 focus:outline-none"
+                          @click.stop="showSortMenu = !showSortMenu"
+                        >
+                          <User class="h-3.5 w-3.5" />
+                          <span>Paciente</span>
+                          <span
+                            v-if="sortMode !== 'cama'"
+                            class="rounded bg-white/20 px-1.5 py-0.5 text-[8.5px] font-extrabold tracking-normal"
+                          >
+                            {{ sortBadgeLabel }}
+                          </span>
+                          <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showSortMenu }" />
+                        </button>
+
+                        <div
+                          v-if="showSortMenu"
+                          class="absolute left-0 top-full z-30 mt-1.5 w-44 rounded-xl border border-slate-200 bg-white p-1 text-left normal-case shadow-xl ring-1 ring-black/5"
+                        >
+                          <button
+                            v-for="opt in sortOptions"
+                            :key="opt.id"
+                            type="button"
+                            class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors"
+                            :class="sortMode === opt.id ? 'bg-sky-50 text-sky-800' : 'text-slate-700 hover:bg-slate-50'"
+                            @click.stop="selectSort(opt.id)"
+                          >
+                            <span>{{ opt.label }}</span>
+                            <span v-if="sortMode === opt.id" class="text-[10px] font-black text-sky-600">✓</span>
+                          </button>
+                        </div>
                       </div>
                     </th>
                     <th class="bg-sky-700 px-3 py-2 text-center text-[10px] font-bold text-white uppercase tracking-wider whitespace-nowrap">
@@ -138,6 +173,7 @@
                   <tr
                     v-for="(patient, index) in filteredPatients"
                     :key="patient.id || `patient-${index}`"
+                    :data-patient-id="patient.id || ''"
                     @click="$emit('select', patient)"
                     :class="[
                       'group transition-all cursor-pointer border-l-4',
@@ -240,7 +276,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import {
   ChevronDown, FileText, Users, Plus, Pencil,
   User, Settings2, HeartPulse, Book
@@ -275,6 +311,17 @@ const emit = defineEmits<{
 
 const pacientesSinCama = ref<PacienteSinCama[]>([])
 const loadingPacientesSinCama = ref(false)
+
+watch(
+  () => [props.selectedId, props.pacientes.length],
+  () => {
+    if (!props.selectedId) return
+    nextTick(() => {
+      const row = document.querySelector(`tr[data-patient-id="${CSS.escape(props.selectedId!)}"]`)
+      row?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  },
+)
 
 const servicioNombreSeleccionado = computed(() => {
   if (!props.servicioSeleccionado) return ''
@@ -317,8 +364,57 @@ watch(
   { immediate: true }
 )
 
+type SortMode = 'cama' | 'recientes' | 'az' | 'za'
+const sortMode = ref<SortMode>('cama')
+const showSortMenu = ref(false)
+const sortMenuRef = ref<HTMLElement | null>(null)
+
+const sortOptions: { id: SortMode; label: string }[] = [
+  { id: 'cama', label: 'Por cama (defecto)' },
+  { id: 'recientes', label: 'Recién asignados' },
+  { id: 'az', label: 'Alfabético (A → Z)' },
+  { id: 'za', label: 'Alfabético (Z → A)' },
+]
+
+const sortBadgeLabel = computed(() => {
+  if (sortMode.value === 'recientes') return 'Recientes'
+  if (sortMode.value === 'az') return 'A-Z'
+  if (sortMode.value === 'za') return 'Z-A'
+  return ''
+})
+
+function selectSort(mode: SortMode) {
+  sortMode.value = mode
+  showSortMenu.value = false
+}
+
+function handleSortClickOutside(event: MouseEvent) {
+  if (!showSortMenu.value) return
+  if (sortMenuRef.value && !sortMenuRef.value.contains(event.target as Node)) {
+    showSortMenu.value = false
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('mousedown', handleSortClickOutside)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', handleSortClickOutside)
+})
+
 const filteredPatients = computed(() => {
-  return props.pacientes.filter(p => p.numCuenta)
+  const list = props.pacientes.filter(p => p.numCuenta)
+  if (sortMode.value === 'recientes') {
+    return [...list].sort((a, b) => (Number(b.numCuenta) || 0) - (Number(a.numCuenta) || 0))
+  }
+  if (sortMode.value === 'az') {
+    return [...list].sort((a, b) => (a.apellido || '').localeCompare(b.apellido || '', 'es'))
+  }
+  if (sortMode.value === 'za') {
+    return [...list].sort((a, b) => (b.apellido || '').localeCompare(a.apellido || '', 'es'))
+  }
+  return list
 })
 
 const totalCamas = computed(() => props.pacientes.length)

@@ -2,114 +2,121 @@
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="fixed inset-0 z-50 flex items-center justify-center">
+    <div v-if="isOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <!-- Backdrop -->
-      <div class="absolute inset-0 bg-black/50" @click="$emit('close')"></div>
+      <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="$emit('close')"></div>
       
       <!-- Modal Content -->
-      <div class="relative z-10 w-full max-w-4xl rounded-xl bg-white shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-2xl">
         <!-- Header -->
-        <div class="flex items-center justify-between border-b border-sky-700 bg-sky-800 px-4 py-2.5">
+        <div class="flex items-center justify-between border-b border-sky-950/40 bg-gradient-to-r from-sky-900 to-sky-800 px-5 py-3">
           <div class="flex items-center gap-3">
-            <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-white/15 text-white">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/20">
               <Bed class="h-5 w-5" />
             </div>
-            <div>
-              <h3 class="text-lg font-bold text-white">Camas Disponibles</h3>
+            <div class="leading-tight">
+              <h3 class="text-base font-bold text-white tracking-tight">Camas Disponibles</h3>
+              <p v-if="servicioActual" class="text-xs font-medium text-sky-200/90">{{ servicioActual }}</p>
             </div>
           </div>
           <button
+            type="button"
             @click="$emit('close')"
-            class="rounded-lg p-2 text-sky-100 hover:bg-sky-700 hover:text-white"
+            class="rounded-lg p-1.5 text-sky-100 transition-colors hover:bg-white/15 hover:text-white"
+            aria-label="Cerrar"
           >
             <X class="h-5 w-5" />
           </button>
         </div>
 
         <!-- Body -->
-        <div class="flex-1 overflow-y-auto p-4">
-          <!-- Camas disponibles -->
-          <div>
-            <h4 class="text-sm font-bold text-slate-700 mb-2">{{ servicioActual }}</h4>
-            <div v-if="loading" class="flex items-center justify-center py-4">
-              <div class="h-6 w-6 animate-spin rounded-full border-3 border-blue-200 border-t-blue-600"></div>
+        <div class="flex-1 overflow-y-auto bg-sky-50/80 p-5 space-y-4">
+          <!-- Tarjeta de camas -->
+          <div class="rounded-xl border border-sky-200/80 bg-white p-4 shadow-2xs">
+            <div v-if="loading" class="flex items-center justify-center py-8">
+              <div class="h-7 w-7 animate-spin rounded-full border-3 border-sky-200 border-t-sky-600"></div>
             </div>
-            <div v-else-if="pacientes.length === 0" class="text-center py-4 text-slate-400 text-sm">
-              No hay camas disponibles
+            <div v-else-if="pacientes.length === 0" class="py-8 text-center text-sm font-medium text-slate-400">
+              No hay camas disponibles en este servicio.
             </div>
-            <div v-else class="grid grid-cols-5 gap-2">
+            <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
               <button
                 v-for="paciente in pacientes"
                 :key="paciente.id"
+                type="button"
                 @click="selectPaciente(paciente)"
                 :title="paciente.cama + (paciente.tipoCama ? ' · ' + paciente.tipoCama : '')"
                 :class="[
-                  'flex h-[58px] flex-col items-center justify-center gap-0.5 px-1 rounded-lg border transition-all text-center text-slate-800',
+                  'flex h-[64px] flex-col items-center justify-center gap-1 rounded-xl border px-2 transition-all text-center',
                   selectedPaciente?.id === paciente.id
-                    ? 'border-green-600 bg-green-600 text-white'
-                    : 'border-slate-200 hover:border-green-500 hover:bg-green-500 hover:text-white'
+                    ? 'border-green-600 bg-green-600 text-white shadow-sm ring-2 ring-green-500/25'
+                    : 'border-slate-200 bg-white text-slate-800 hover:border-green-500 hover:bg-green-50'
                 ]"
               >
-                <span class="w-full text-center text-[15px] font-bold leading-none">{{ paciente.cama }}</span>
+                <span class="w-full text-center text-[15px] font-extrabold leading-none">{{ paciente.cama }}</span>
                 <span
                   v-if="paciente.tipoCama"
                   :class="[
-                    'w-full truncate rounded py-px text-center text-[11px] font-bold leading-tight',
-                    colorTipoCama(paciente.tipoCama)
+                    'w-full truncate rounded-md px-1.5 py-0.5 text-center text-[10px] font-bold leading-tight',
+                    selectedPaciente?.id === paciente.id ? 'bg-white/20 text-white' : colorTipoCama(paciente.tipoCama)
                   ]"
                 >{{ paciente.tipoCama }}</span>
               </button>
             </div>
-            <div v-if="mostrarMedico" class="mt-3 relative">
-              <label class="block text-sm font-bold text-slate-800 uppercase mb-1">Médico</label>
-              <input
-                v-model="medicoSearch"
-                type="text"
-                placeholder="Nombre del médico"
-                class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-base text-slate-800 shadow-sm focus:border-sky-400 focus:ring-2 focus:ring-sky-200"
-                :readonly="!!medicoSeleccionadoNombre && !editandoMedico"
-                @focus="openMedicosDropdown"
-                @click="openMedicosDropdown"
-                @input="onMedicoInput"
-                @blur="scheduleCloseMedicos"
-              />
-              <div
-                v-if="showMedicos"
-                class="fixed left-1/2 -translate-x-1/2 z-[1000] mt-1 max-h-64 w-[90vw] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white shadow-2xl ring-1 ring-slate-100"
-              >
-                <div v-if="loadingMedicos" class="px-3 py-2 text-xs text-slate-500">Cargando...</div>
-                <div v-else-if="medicosError" class="px-3 py-2 text-xs text-red-500">{{ medicosError }}</div>
-                <template v-else>
-                  <button
-                    v-for="med in filteredMedicos"
-                    :key="med.IdMedico"
-                    type="button"
-                    class="block w-full px-4 py-2 text-left hover:bg-emerald-50"
-                    @mousedown.prevent="selectMedico(med)"
-                  >
-                    <span class="block text-[13px] font-semibold text-slate-800">{{ med.Medico }}</span>
-                  </button>
+          </div>
+
+          <!-- Selector de Médico -->
+          <div v-if="mostrarMedico" class="relative rounded-xl border border-sky-200/80 bg-white p-4 shadow-2xs">
+            <label class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-sky-800">Médico</label>
+            <input
+              v-model="medicoSearch"
+              type="text"
+              placeholder="Buscar o seleccionar nombre del médico..."
+              class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-2xs outline-none transition-all focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15"
+              :readonly="!!medicoSeleccionadoNombre && !editandoMedico"
+              @focus="openMedicosDropdown"
+              @click="openMedicosDropdown"
+              @input="onMedicoInput"
+              @blur="scheduleCloseMedicos"
+            />
+            <div
+              v-if="showMedicos"
+              class="fixed left-1/2 z-[1000] mt-1 max-h-64 w-[90vw] max-w-2xl -translate-x-1/2 overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-2xl ring-1 ring-black/5"
+            >
+              <div v-if="loadingMedicos" class="px-3 py-2 text-xs text-slate-500">Cargando...</div>
+              <div v-else-if="medicosError" class="px-3 py-2 text-xs text-red-500">{{ medicosError }}</div>
+              <template v-else>
+                <button
+                  v-for="med in filteredMedicos"
+                  :key="med.IdMedico"
+                  type="button"
+                  class="block w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-sky-50"
+                  @mousedown.prevent="selectMedico(med)"
+                >
+                  <span class="block text-[13px] font-semibold text-slate-800">{{ med.Medico }}</span>
+                </button>
                 <div v-if="filteredMedicos.length === 0" class="px-3 py-2 text-xs text-slate-400">Sin resultados</div>
-                </template>
-              </div>
+              </template>
             </div>
           </div>
         </div>
 
         <!-- Footer -->
-        <div class="flex justify-end gap-2 border-t border-slate-100 px-6 py-2">
+        <div class="flex items-center justify-end gap-2.5 border-t border-sky-100 bg-white px-5 py-3">
           <button
-            @click="guardarSeleccion"
-            :disabled="!selectedPaciente || isSubmitting || (mostrarMedico && !medicoSeleccionadoNombre && !medicoSearch)"
-            class="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            type="button"
+            @click="$emit('close')"
+            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50"
           >
-            {{ isSubmitting ? 'Guardando...' : 'Guardar' }}
+            Cancelar
           </button>
           <button
-            @click="$emit('close')"
-            class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+            type="button"
+            @click="guardarSeleccion"
+            :disabled="!selectedPaciente || isSubmitting || (mostrarMedico && !medicoSeleccionadoNombre && !medicoSearch)"
+            class="rounded-xl bg-green-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Cerrar
+            {{ isSubmitting ? 'Guardando...' : 'Guardar' }}
           </button>
         </div>
       </div>

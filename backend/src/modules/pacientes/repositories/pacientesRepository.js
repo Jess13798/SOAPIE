@@ -202,27 +202,20 @@ async function candidatosPorNombre(texto) {
         ISNULL(p.TercerNombre, '')`;
 
     const result = await query(`
-        WITH candidatos AS (
-            SELECT TOP 20 p.IdPaciente
-            FROM Pacientes p
-            WHERE (${nombreCompleto}) LIKE @like
-              AND (
-                  EXISTS (SELECT 1 FROM Camas c WHERE c.IdPaciente = p.IdPaciente)
-                  OR EXISTS (
-                      SELECT 1
-                      FROM AtencionesEstanciaHospitalaria e
-                      INNER JOIN Atenciones a ON a.IdCuentaAtencion = e.IdAtencion
-                      WHERE a.IdPaciente = p.IdPaciente
-                        AND a.idEstadoAtencion = 1
-                        AND e.LlegoAlServicio = 0
-                  )
+        SELECT DISTINCT TOP 20 p.IdPaciente
+        FROM Pacientes p
+        WHERE (${nombreCompleto}) LIKE @like
+          AND (
+              EXISTS (SELECT 1 FROM Camas c WHERE c.IdPaciente = p.IdPaciente)
+              OR EXISTS (
+                  SELECT 1
+                  FROM AtencionesEstanciaHospitalaria e
+                  INNER JOIN Atenciones a ON a.IdCuentaAtencion = e.IdAtencion
+                  WHERE a.IdPaciente = p.IdPaciente
+                    AND a.idEstadoAtencion = 1
+                    AND e.LlegoAlServicio = 0
               )
-            UNION ALL
-            SELECT TOP 20 p.IdPaciente
-            FROM Pacientes p
-            WHERE (${nombreCompleto}) LIKE @like
-        )
-        SELECT DISTINCT IdPaciente FROM candidatos
+          )
     `, [{ name: 'like', type: sql.VarChar, value: `%${texto}%` }]);
 
     return result.recordset.map(r => r.IdPaciente);
@@ -286,8 +279,8 @@ async function enriquecerCandidatos(ids) {
             ORDER BY a.FechaIngreso DESC, a.IdAtencion DESC
         ) atencion
         WHERE p.IdPaciente IN (${inList})
+          AND COALESCE(pendiente.IdServicio, cama.IdServicioPropietario) IS NOT NULL
         ORDER BY
-            CASE WHEN COALESCE(pendiente.IdServicio, cama.IdServicioPropietario) IS NOT NULL THEN 0 ELSE 1 END,
             p.ApellidoPaterno, p.ApellidoMaterno, p.PrimerNombre;
     `, params);
 
