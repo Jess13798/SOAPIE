@@ -39,10 +39,13 @@ router.post('/notas', async (req, res) => {
                     'CPT_ACCOUNT_REQUIRED',
                     'CPT_DIAGNOSIS_INVALID',
                     'CPT_DIAGNOSIS_REQUIRED',
+                    'CPT_FINANCING_REQUIRED',
                     'CPT_ORDER_CREATION_FAILED',
+                    'CPT_PAYMENT_ORDER_CREATION_FAILED',
                     'CPT_ORDER_NOT_FOUND',
                     'CPT_ORDER_NOT_EDITABLE',
                     'CPT_ORDER_UPDATE_FAILED',
+                    'CPT_PRICE_UNAVAILABLE',
                     'CPT_QUANTITY_LOCKED',
                     'PLAN_SERVICE_INVALID',
                 ].includes(err.code)

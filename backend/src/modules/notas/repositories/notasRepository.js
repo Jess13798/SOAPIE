@@ -273,20 +273,30 @@ async function guardarNotaCompleta(nota) {
 
         let financiamientoCuenta = null;
         if (nota.idCuenta && nota.serviciosPlanificados.length > 0) {
-            try {
-                financiamientoCuenta = await cuentasAtencionRepository.obtenerFinanciamientoCuenta(
-                    nota.idCuenta,
-                    transaction,
+            financiamientoCuenta = await cuentasAtencionRepository.obtenerFinanciamientoCuenta(
+                nota.idCuenta,
+                transaction,
+            );
+            if (!financiamientoCuenta) {
+                throw createRepositoryError(
+                    'CPT_FINANCING_REQUIRED',
+                    'No se pudo determinar el financiamiento de la cuenta para registrar los CPT en GalenHos.',
                 );
-            } catch (errFin) {
-                console.warn('No se pudo resolver el financiamiento de la cuenta:', errFin.message);
             }
         }
 
+        const metadataServiciosCpt = { ...nota, idServicio: servicioId || nota.idServicio };
         for (const servicio of nota.serviciosPlanificados) {
             const idProd = typeof servicio === 'object' && servicio !== null ? Number(servicio.id) : Number(servicio);
             const servicioPrevio = mapaPrevios.get(idProd) || null;
-            await insertarServicioPlanificado(transaction, idNota, servicio, nota, servicioPrevio, financiamientoCuenta);
+            await insertarServicioPlanificado(
+                transaction,
+                idNota,
+                servicio,
+                metadataServiciosCpt,
+                servicioPrevio,
+                financiamientoCuenta,
+            );
         }
 
         // Vincular balances hídricos que se hayan creado en la misma atención
@@ -360,8 +370,12 @@ async function guardarNotaCompleta(nota) {
                 servicioPlan.CodigoServicio,
                 servicioPlan.NombreServicio,
                 COALESCE(despachoPlan.Cantidad, servicioPlan.Cantidad) AS Cantidad,
-                COALESCE(despachoPlan.idDiagnostico, servicioPlan.IdAtencionDiagnostico) AS IdAtencionDiagnostico,
-                COALESCE(diagnostico.CodigoCIE10, servicioPlan.CodigoCIE10) AS CodigoCIE10,
+                servicioPlan.IdAtencionDiagnostico,
+                COALESCE(
+                    diagnosticoDirecto.CodigoCIE10,
+                    diagnosticoAtencion.CodigoCIE10,
+                    servicioPlan.CodigoCIE10
+                ) AS CodigoCIE10,
                 servicioPlan.IdOrden,
                 orden.IdEstadoFacturacion
             FROM dbo.NotaEnfermeriaPlanServicio AS servicioPlan
@@ -370,10 +384,12 @@ async function guardarNotaCompleta(nota) {
             LEFT JOIN dbo.FacturacionServicioDespacho AS despachoPlan
                 ON despachoPlan.idOrden = servicioPlan.IdOrden
                AND despachoPlan.IdProducto = servicioPlan.IdProducto
-            LEFT JOIN dbo.AtencionesDiagnosticos AS diagnosticoAtencion
-                ON diagnosticoAtencion.IdAtencionDiagnostico = despachoPlan.idDiagnostico
-            LEFT JOIN dbo.Diagnosticos AS diagnostico
-                ON diagnostico.IdDiagnostico = diagnosticoAtencion.IdDiagnostico
+            LEFT JOIN dbo.AtencionesDiagnosticos AS atencionDiagnostico
+                ON atencionDiagnostico.IdAtencionDiagnostico = despachoPlan.idDiagnostico
+            LEFT JOIN dbo.Diagnosticos AS diagnosticoDirecto
+                ON diagnosticoDirecto.IdDiagnostico = despachoPlan.idDiagnostico
+            LEFT JOIN dbo.Diagnosticos AS diagnosticoAtencion
+                ON diagnosticoAtencion.IdDiagnostico = atencionDiagnostico.IdDiagnostico
             WHERE servicioPlan.IdNotaEnfermeria = @idNotaServiciosGuardados;
         `);
         const serviciosPlanificados = (serviciosGuardadosResult.recordset || []).map(servicio => ({
@@ -479,6 +495,7 @@ async function obtenerDiagnosticoAtencion(transaction, idCuenta, idAtencionDiagn
     const result = await request.query(`
         SELECT TOP (1)
             ad.IdAtencionDiagnostico,
+            ad.IdDiagnostico,
             d.CodigoCIE10
         FROM dbo.Atenciones AS a
         INNER JOIN dbo.AtencionesDiagnosticos AS ad
@@ -529,7 +546,21 @@ async function actualizarConsumosCpt(transaction, idCuenta, delta) {
     }, transaction);
 }
 
-async function actualizarServicioCptExistente(transaction, idOrden, idProducto, cantidad, idAtencionDiagnostico, metadata) {
+async function obtenerFechaHoraServidorCpt(transaction) {
+    const result = await transaction.request().query(`
+        SELECT GETDATE() AS FechaHoraServidor;
+    `);
+    const fechaHora = result.recordset?.[0]?.FechaHoraServidor;
+    if (!(fechaHora instanceof Date) || Number.isNaN(fechaHora.getTime())) {
+        throw createRepositoryError(
+            'CPT_SERVER_TIME_UNAVAILABLE',
+            'No se pudo obtener la fecha y hora de SQL Server para registrar el CPT.',
+        );
+    }
+    return fechaHora;
+}
+
+async function actualizarServicioCptExistente(transaction, idOrden, idProducto, cantidad, idDiagnostico, metadata) {
     const request = transaction.request();
     request.input('idOrdenCpt', sql.Int, idOrden);
     request.input('idProductoCpt', sql.Int, idProducto);
@@ -558,7 +589,7 @@ async function actualizarServicioCptExistente(transaction, idOrden, idProducto, 
         : Number(despacho.IdEstadoFacturacion);
     const cantidadAnterior = Number(despacho.Cantidad);
     const cantidadCambio = cantidad !== cantidadAnterior;
-    const diagnosticoCambio = Number(despacho.idDiagnostico) !== idAtencionDiagnostico;
+    const diagnosticoCambio = Number(despacho.idDiagnostico) !== idDiagnostico;
     if (!cantidadCambio && !diagnosticoCambio) return;
 
     if (estado === 4 && cantidadCambio) {
@@ -580,7 +611,7 @@ async function actualizarServicioCptExistente(transaction, idOrden, idProducto, 
     updateRequest.input('idProductoCptUpdate', sql.Int, idProducto);
     updateRequest.input('cantidadCptUpdate', sql.Int, cantidad);
     updateRequest.input('totalCptUpdate', sql.Money, precio * cantidad);
-    updateRequest.input('diagnosticoCptUpdate', sql.Int, idAtencionDiagnostico);
+    updateRequest.input('diagnosticoCptUpdate', sql.Int, idDiagnostico);
     const updateResult = await updateRequest.query(`
         UPDATE dbo.FacturacionServicioDespacho
         SET Cantidad = @cantidadCptUpdate,
@@ -651,7 +682,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
             idOrdenAsignado,
             idProducto,
             cantidad,
-            Number(diagnostico.IdAtencionDiagnostico),
+            Number(diagnostico.IdDiagnostico),
             metadata,
         );
     } else {
@@ -676,10 +707,12 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
         const precioValido = Boolean(filaPrecio) && (precio > 0 || usaSinPrecio);
 
         if (!precioValido) {
-            console.warn(
-                `CPT ${idProducto} sin precio válido para el financiamiento ${idTipoFinanciamiento}; no se crea la orden.`,
+            throw createRepositoryError(
+                'CPT_PRICE_UNAVAILABLE',
+                `No se puede registrar el CPT ${idProducto} en GalenHos: no tiene precio activo ni está marcado SeUsaSinPrecio para el financiamiento ${idTipoFinanciamiento}.`,
             );
         } else {
+            const fechaHoraServidor = await obtenerFechaHoraServidorCpt(transaction);
             const galenRequest = transaction.request();
             galenRequest.output('IdOrden', sql.Int);
             galenRequest.input('IdPuntoCarga', sql.Int, ID_PUNTO_CARGA_CPT);
@@ -688,12 +721,12 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
             galenRequest.input('IdServicioPaciente', sql.Int, metadata.idServicio || null);
             galenRequest.input('idTipoFinanciamiento', sql.Int, idTipoFinanciamiento);
             galenRequest.input('idFuenteFinanciamiento', sql.Int, idFuenteFinanciamiento);
-            galenRequest.input('FechaCreacion', sql.DateTime, metadata.fechaInicio || new Date());
+            galenRequest.input('FechaCreacion', sql.DateTime, fechaHoraServidor);
             galenRequest.input('IdUsuario', sql.Int, metadata.idEmpleado || 1);
-            galenRequest.input('FechaDespacho', sql.DateTime, metadata.fechaInicio || new Date());
+            galenRequest.input('FechaDespacho', sql.DateTime, fechaHoraServidor);
             galenRequest.input('IdUsuarioDespacho', sql.Int, metadata.idEmpleado || 1);
             galenRequest.input('IdEstadoFacturacion', sql.Int, 1);
-            galenRequest.input('FechaHoraRealizaCpt', sql.DateTime, metadata.fechaInicio || new Date());
+            galenRequest.input('FechaHoraRealizaCpt', sql.DateTime, fechaHoraServidor);
             galenRequest.input('IdUsuarioAuditoria', sql.Int, metadata.idEmpleado || 1);
 
             const spResult = await galenRequest.execute('dbo.FactOrdenServicioAgregar1');
@@ -720,7 +753,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
                 subGrupoHIS: 0,
                 idUsuarioAuditoria: metadata.idEmpleado || 1,
                 idReceta: metadata.idReceta ?? null,
-                idDiagnostico: Number(diagnostico.IdAtencionDiagnostico),
+                idDiagnostico: Number(diagnostico.IdDiagnostico),
             }, transaction);
 
             if (generaPago) {
@@ -728,7 +761,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
                 const idOrdenPago = await facturacionPagosRepository.agregarOrdenServicioPago({
                     idComprobantePago: null,
                     idOrden: idOrdenAsignado,
-                    fechaCreacion: metadata.fechaInicio || new Date(),
+                    fechaCreacion: fechaHoraServidor,
                     idUsuario: metadata.idEmpleado || 1,
                     idEstadoFacturacion: 1,
                     importeExonerado: 0,
@@ -736,16 +769,20 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
                     idUsuarioAuditoria: metadata.idEmpleado || 1,
                 }, transaction);
 
-                if (idOrdenPago) {
-                    await facturacionPagosRepository.agregarServicioPago({
-                        idOrdenPago,
-                        idProducto,
-                        cantidad,
-                        precio,
-                        total: precio * cantidad,
-                        idUsuarioAuditoria: metadata.idEmpleado || 1,
-                    }, transaction);
+                if (!Number.isInteger(Number(idOrdenPago)) || Number(idOrdenPago) < 1) {
+                    throw createRepositoryError(
+                        'CPT_PAYMENT_ORDER_CREATION_FAILED',
+                        `GalenHos no devolvió un IdOrdenPago al registrar el CPT particular ${idProducto}.`,
+                    );
                 }
+                await facturacionPagosRepository.agregarServicioPago({
+                    idOrdenPago,
+                    idProducto,
+                    cantidad,
+                    precio,
+                    total: precio * cantidad,
+                    idUsuarioAuditoria: metadata.idEmpleado || 1,
+                }, transaction);
             } else {
                 // SIS, Estrategia, Convenios
                 await facturacionFinanciamientosRepository.agregarServicioFinanciamiento({
@@ -756,7 +793,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
                     cantidadFinanciada: cantidad,
                     precioFinanciado: precio,
                     totalFinanciado: precio * cantidad,
-                    fechaAutoriza: metadata.fechaInicio || new Date(),
+                    fechaAutoriza: fechaHoraServidor,
                     idUsuarioAutoriza: metadata.idEmpleado || 1,
                     idUsuarioAuditoria: metadata.idEmpleado || 1,
                 }, transaction);
@@ -997,8 +1034,12 @@ const NOTAS_QUERY = `
         servicioPlan.NombreServicio AS PlanServicioNombre,
         servicioPlan.IdOrden AS PlanServicioIdOrden,
         COALESCE(despachoPlan.Cantidad, servicioPlan.Cantidad) AS PlanServicioCantidad,
-        COALESCE(despachoPlan.idDiagnostico, servicioPlan.IdAtencionDiagnostico) AS PlanServicioIdAtencionDiagnostico,
-        COALESCE(diagnosticoPlan.CodigoCIE10, servicioPlan.CodigoCIE10) AS PlanServicioCodigoCIE10,
+        servicioPlan.IdAtencionDiagnostico AS PlanServicioIdAtencionDiagnostico,
+        COALESCE(
+            diagnosticoDirectoPlan.CodigoCIE10,
+            diagnosticoAtencionPlan.CodigoCIE10,
+            servicioPlan.CodigoCIE10
+        ) AS PlanServicioCodigoCIE10,
         ordenServicio.IdEstadoFacturacion AS PlanServicioEstadoFacturacion
     FROM dbo.NotaEnfermeria AS n
     LEFT JOIN dbo.Empleados AS e
@@ -1031,6 +1072,8 @@ const NOTAS_QUERY = `
        AND despachoPlan.IdProducto = servicioPlan.IdProducto
     LEFT JOIN dbo.AtencionesDiagnosticos AS diagnosticoAtencionPlan
         ON diagnosticoAtencionPlan.IdAtencionDiagnostico = despachoPlan.idDiagnostico
+    LEFT JOIN dbo.Diagnosticos AS diagnosticoDirectoPlan
+        ON diagnosticoDirectoPlan.IdDiagnostico = despachoPlan.idDiagnostico
     LEFT JOIN dbo.Diagnosticos AS diagnosticoPlan
         ON diagnosticoPlan.IdDiagnostico = diagnosticoAtencionPlan.IdDiagnostico
 `;
