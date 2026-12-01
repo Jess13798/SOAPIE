@@ -118,9 +118,11 @@
           :pacientes="pacientes"
           :selected-patient="selectedPatient"
           :nota-anterior="notaAnteriorSeleccionada"
+          :notas-historicas="notas"
           :campos-obligatorios="camposObligatoriosVitales"
           :rangos-vitales="rangosVitales"
           @save="onSaveNote"
+          @refresh-history="cargarNotasDesdeBackend"
         />
 
         <!-- Vitals overview -->
@@ -141,12 +143,14 @@
       :patient="patientForNewNote"
       :nota="selectedNoteForModal || undefined"
       :nota-anterior="notaAnteriorPacienteSeleccionado"
+      :notas-historicas="notas"
       :campos-obligatorios="camposObligatoriosVitales"
       :rangos-vitales="rangosVitales"
       :note-number="modalNoteNumber"
       :is-submitting="isSavingNote"
       @save="onSaveNote"
       @sign="onSignNote"
+      @refresh-history="cargarNotasDesdeBackend"
       @close="handleCloseModal"
     />
 
@@ -357,6 +361,8 @@ const {
 } = useDashboard({
   activeView,
   selectedPatient,
+  patientForNewNote,
+  selectedNoteForModal,
   pacientes,
   notas,
   servicioSeleccionado,

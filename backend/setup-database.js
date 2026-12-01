@@ -12,9 +12,12 @@ const scripts = [
     'catalogo-nanda-noc-nic.sql',
     '001-crear-tablas-notas.sql',
     '002-ajustes-notas-enfermeria.sql',
+    '004-nota-enfermeria-servicio.sql',
     'nota-enfermeria-diagnostico-comentario.sql',
     'nota-enfermeria-plan-cuidado.sql',
     'nota-enfermeria-plan-servicio.sql',
+    '008-backfill-nota-enfermeria-servicio.sql',
+    '009-nota-enfermeria-plan-servicio-codigo-cie10.sql',
 ];
 
 const expectedTables = [

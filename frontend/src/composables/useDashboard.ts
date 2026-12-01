@@ -8,6 +8,8 @@ import type { NotaEnfermeria, Patient } from '@/types'
 interface UseDashboardParams {
   activeView: Ref<string>
   selectedPatient: Ref<Patient | null>
+  patientForNewNote?: Ref<Patient | null>
+  selectedNoteForModal?: Ref<NotaEnfermeria | null>
   pacientes: Ref<Patient[]>
   notas: Ref<NotaEnfermeria[]>
   servicioSeleccionado: Ref<string>
@@ -33,6 +35,8 @@ interface UseDashboardParams {
 export function useDashboard({
   activeView,
   selectedPatient,
+  patientForNewNote,
+  selectedNoteForModal,
   pacientes,
   notas,
   servicioSeleccionado,
@@ -61,19 +65,26 @@ export function useDashboard({
   })
 
   const modalNoteNumber = computed(() => {
-    const currentPatient = selectedPatient.value
+    const currentPatient = patientForNewNote?.value || selectedPatient.value
     if (!currentPatient) return 1
 
+    const servicioId = servicioSeleccionado.value ? String(servicioSeleccionado.value) : ''
     const patientNotas = notas.value
       .filter(n => String(n.pacienteId) === String(currentPatient.id))
+      .filter(n => !servicioId || (n.servicioId != null && String(n.servicioId) === servicioId))
       .sort((a, b) => {
         const dateA = new Date(`${a.fecha}T${a.hora}`)
         const dateB = new Date(`${b.fecha}T${b.hora}`)
         return dateA.getTime() - dateB.getTime()
       })
 
-    const index = patientNotas.findIndex(n => String(n.pacienteId) === String(currentPatient.id))
-    return index !== -1 ? index + 1 : Math.max(totalNotesForSelected.value + 1, 1)
+    const currentNota = selectedNoteForModal?.value
+    if (currentNota) {
+      const index = patientNotas.findIndex(n => String(n.id) === String(currentNota.id))
+      if (index !== -1) return index + 1
+    }
+
+    return patientNotas.length + 1
   })
 
   const viewTitle = computed(() => {
