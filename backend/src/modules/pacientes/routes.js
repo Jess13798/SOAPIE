@@ -39,10 +39,19 @@ router.get('/pacientes', async (req, res) => {
     }
 });
 
+// Caché breve en memoria para los servicios hospitalarios (cambian muy poco)
+let serviciosCache = { datos: null, expiraEn: 0 };
+const SERVICIOS_CACHE_TTL_MS = 5 * 60 * 1000;
+
 // Ruta para obtener lista de servicios
 router.get('/servicios', async (req, res) => {
     try {
+        const ahora = Date.now();
+        if (serviciosCache.datos && ahora < serviciosCache.expiraEn) {
+            return res.json(serviciosCache.datos);
+        }
         const datos = await pacientesModule.obtenerServicios();
+        serviciosCache = { datos, expiraEn: ahora + SERVICIOS_CACHE_TTL_MS };
         res.json(datos);
     } catch (err) {
         res.status(500).send('Error: ' + err.message);

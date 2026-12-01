@@ -1,14 +1,81 @@
 <!-- Propósito: Componente visual del módulo "notas". -->
 
 <template>
-  <section class="space-y-3 border-x border-b border-slate-200 bg-white px-4 py-3">
-    <div>
-      <h3 class="text-xs font-black uppercase tracking-wide text-slate-800">
-        Servicios seleccionados para planificación
-      </h3>
-      <p class="mt-1 text-xs text-slate-600">
-        Busque por código o nombre y agregue los servicios que desea planificar.
+  <section ref="buscadorWrapRef" class="space-y-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <h3 class="text-xs font-black uppercase tracking-wide text-slate-800">
+          Servicios para planificación (CPT)
+        </h3>
+        <span
+          v-if="seleccionados.length"
+          class="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800"
+        >
+          {{ seleccionados.length }}
+        </span>
+      </div>
+
+      <button
+        v-if="!disabled"
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-sky-700 active:bg-sky-800"
+        :aria-expanded="mostrarBuscador"
+        aria-label="Agregar servicio CPT"
+        @click="toggleBuscador"
+      >
+        <span class="text-base font-black leading-none">+</span>
+        <span>Agregar servicio</span>
+      </button>
+    </div>
+
+    <div
+      v-if="mostrarBuscador && !disabled"
+      class="space-y-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3 shadow-xs"
+    >
+      <label for="buscar-servicio" class="sr-only">Buscar servicios por código o nombre</label>
+      <input
+        id="buscar-servicio"
+        ref="buscarInputRef"
+        v-model="buscar"
+        type="search"
+        maxlength="100"
+        autocomplete="off"
+        :disabled="disabled"
+        placeholder="Buscar por código o nombre (mín. 2 caracteres)..."
+        class="w-full rounded-lg border border-sky-300 bg-white px-3.5 py-2 text-sm text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 disabled:bg-slate-100"
+        @focus="mostrarLista = true"
+        @input="mostrarLista = true"
+        @keydown.esc="cerrarBuscador"
+      />
+
+      <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+        {{ error }}
       </p>
+
+      <ul v-else-if="mostrarLista && buscar.trim().length >= 2" class="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+        <li v-if="loading" class="px-3 py-2 text-xs text-slate-500" role="status">
+          Buscando servicios…
+        </li>
+        <li v-for="servicio in servicios" :key="servicio.id">
+          <button
+            type="button"
+            class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-sky-50 disabled:cursor-default disabled:opacity-70"
+            :disabled="disabled || loadingDiagnosticos || diagnosticos.length === 0 || yaAgregado(servicio)"
+            @click="agregar(servicio)"
+          >
+            <span>
+              <strong class="mr-2 text-sky-800">{{ servicio.codigo }}</strong>
+              <span class="text-slate-800">{{ servicio.nombre }}</span>
+            </span>
+            <span v-if="yaAgregado(servicio)" class="shrink-0 font-semibold text-emerald-700">Agregado</span>
+            <span v-else-if="diagnosticos.length > 0" class="shrink-0 font-semibold text-sky-700">Agregar</span>
+            <span v-else class="shrink-0 text-slate-500">Sin CIE disponible</span>
+          </button>
+        </li>
+        <li v-if="!loading && servicios.length === 0" class="px-3 py-2 text-xs text-slate-500">
+          No se encontraron servicios activos.
+        </li>
+      </ul>
     </div>
 
     <div v-if="seleccionados.length" class="overflow-x-auto rounded-md border border-slate-200">
@@ -89,57 +156,11 @@
     <p v-if="cantidadError" role="alert" class="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
       {{ cantidadError }}
     </p>
-
-    <div ref="buscadorWrapRef" class="space-y-2">
-      <label for="buscar-servicio" class="sr-only">Buscar servicios por código o nombre</label>
-      <input
-        id="buscar-servicio"
-        v-model="buscar"
-        type="search"
-        maxlength="100"
-        autocomplete="off"
-        :disabled="disabled"
-        placeholder="Escriba al menos 2 caracteres"
-        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
-        @focus="mostrarLista = true"
-        @input="mostrarLista = true"
-        @keydown.esc="mostrarLista = false"
-      />
-
-      <p v-if="error" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-800">
-        {{ error }}
-      </p>
-
-      <ul v-else-if="mostrarLista && buscar.trim().length >= 2" class="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
-        <li v-if="loading" class="px-3 py-2 text-xs text-slate-500" role="status">
-          Buscando servicios…
-        </li>
-        <li v-for="servicio in servicios" :key="servicio.id">
-          <button
-            type="button"
-            class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-sky-50 disabled:cursor-default disabled:opacity-70"
-            :disabled="disabled || loadingDiagnosticos || diagnosticos.length === 0 || yaAgregado(servicio)"
-            @click="agregar(servicio)"
-          >
-            <span>
-              <strong class="mr-2 text-sky-800">{{ servicio.codigo }}</strong>
-              <span class="text-slate-800">{{ servicio.nombre }}</span>
-            </span>
-            <span v-if="yaAgregado(servicio)" class="shrink-0 font-semibold text-emerald-700">Agregado</span>
-            <span v-else-if="diagnosticos.length > 0" class="shrink-0 font-semibold text-sky-700">Agregar</span>
-            <span v-else class="shrink-0 text-slate-500">Sin CIE disponible</span>
-          </button>
-        </li>
-        <li v-if="!loading && servicios.length === 0" class="px-3 py-2 text-xs text-slate-500">
-          No se encontraron servicios activos.
-        </li>
-      </ul>
-    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { catalogosService, type Diagnostico, type ServicioCatalogo } from '@/services/api'
 import type { ServicioPlanificado } from '@/types'
 import { agregarServicioPlanificado, quitarServicioPlanificado } from '../serviciosPlanificados'
@@ -154,13 +175,30 @@ const props = defineProps<{
 const seleccionados = defineModel<ServicioPlanificado[]>({ required: true })
 
 const buscar = ref('')
+const mostrarBuscador = ref(false)
 const mostrarLista = ref(false)
 const buscadorWrapRef = ref<HTMLElement | null>(null)
+const buscarInputRef = ref<HTMLInputElement | null>(null)
+
+function cerrarBuscador() {
+  mostrarBuscador.value = false
+  mostrarLista.value = false
+}
+
+function toggleBuscador() {
+  mostrarBuscador.value = !mostrarBuscador.value
+  if (mostrarBuscador.value) {
+    mostrarLista.value = true
+    nextTick(() => buscarInputRef.value?.focus())
+  } else {
+    mostrarLista.value = false
+  }
+}
 
 function handleClickOutside(event: MouseEvent) {
-  if (!mostrarLista.value) return
+  if (!mostrarBuscador.value && !mostrarLista.value) return
   if (buscadorWrapRef.value && !buscadorWrapRef.value.contains(event.target as Node)) {
-    mostrarLista.value = false
+    cerrarBuscador()
   }
 }
 
@@ -199,6 +237,9 @@ function yaAgregado(servicio: ServicioCatalogo) {
 function agregar(servicio: ServicioCatalogo) {
   const principal = diagnosticoPrincipal()
   seleccionados.value = agregarServicioPlanificado(seleccionados.value, servicio, principal)
+  buscar.value = ''
+  servicios.value = []
+  cerrarBuscador()
 }
 
 function quitar(servicio: ServicioPlanificado) {

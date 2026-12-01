@@ -3,6 +3,7 @@
 
 const express = require('express');
 const path = require('path');
+const zlib = require('zlib');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const cors = require('cors');
 
@@ -63,6 +64,30 @@ app.use((req, res, next) => {
 app.use(cors({ origin: (origin, cb) => cb(null, esOrigenPermitido(origin)) }));
 app.use(express.json());
 
+// Compresión gzip ligera para respuestas JSON y estáticos (mejora tiempos en túneles como Cloudflare)
+app.use((req, res, next) => {
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    if (!acceptEncoding.includes('gzip')) return next();
+
+    const originalJson = res.json.bind(res);
+    res.json = (body) => {
+        const payload = Buffer.from(JSON.stringify(body));
+        if (payload.length < 1024) {
+            return originalJson(body);
+        }
+        zlib.gzip(payload, (err, compressed) => {
+            if (err) return originalJson(body);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Encoding', 'gzip');
+            res.setHeader('Vary', 'Accept-Encoding');
+            res.setHeader('Content-Length', compressed.length);
+            res.end(compressed);
+        });
+        return res;
+    };
+    next();
+});
+
 // En produccion se sirve el build del frontend (frontend/dist). En desarrollo
 // el frontend corre en Vite (5173) y este static es solo respaldo.
 const frontendDir = require('fs').existsSync(path.join(__dirname, '../frontend/dist'))
@@ -76,6 +101,8 @@ app.use(express.static(frontendDir, {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
     },
 }));

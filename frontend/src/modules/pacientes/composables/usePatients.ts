@@ -60,7 +60,7 @@ export function usePatients() {
       apellido: nombreCompleto,
       edad,
       edadDescripcion,
-      genero: 'M' as 'M' | 'F',
+      genero: (Number((pacienteBD as any).IdTipoSexo) === 2 ? 'F' : 'M') as 'M' | 'F',
       dni: pacienteBD.Dni || '',
       numCuenta: pacienteBD.IdCuentaAtencion || '',
       historiaClinica: pacienteBD.NroHistoriaClinica || '',
@@ -70,7 +70,18 @@ export function usePatients() {
       habitacion: pacienteBD.Codigo || '',
       cama: '',
       diagnostico: '',
-      fechaIngreso: new Date().toISOString().split('T')[0],
+      fechaIngreso: (() => {
+        const rawFecha = (pacienteBD as any).FechaIngresoServicio
+        const rawHora = ((pacienteBD as any).HoraIngresoServicio || '').toString().trim()
+        if (!rawFecha) return ''
+        const d = new Date(rawFecha)
+        if (Number.isNaN(d.getTime())) return String(rawFecha)
+        const dd = String(d.getUTCDate()).padStart(2, '0')
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+        const yyyy = d.getUTCFullYear()
+        const hhmm = rawHora ? rawHora.slice(0, 5) : ''
+        return hhmm ? `${dd}/${mm}/${yyyy} ${hhmm}` : `${dd}/${mm}/${yyyy}`
+      })(),
       estado: 'estable',
     }
   }

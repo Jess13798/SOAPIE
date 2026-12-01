@@ -38,11 +38,14 @@ async function getPacientesByServicio(servicioId = null) {
                     ))) AS Pacientes,
                     p.NroDocumento AS Dni,
                     p.NroHistoriaClinica,
+                    p.IdTipoSexo,
                     ed.Edad,
                     ed.TipoEdad,
                     s.IdServicio,
                     s.IdEspecialidad,
                     s.Nombre,
+                    est.FechaOcupacion AS FechaIngresoServicio,
+                    est.HoraOcupacion AS HoraIngresoServicio,
                     ROW_NUMBER() OVER (
                         PARTITION BY REPLACE(c.Codigo, ' ', '')
                         ORDER BY CASE WHEN c.IdEstadoCama = 1 THEN 2 ELSE 1 END
@@ -73,6 +76,22 @@ async function getPacientesByServicio(servicioId = null) {
                     ) x
                     WHERE rn = 1
                 ) ed ON ed.IdPaciente = p.IdPaciente
+                LEFT JOIN (
+                    SELECT IdAtencion, IdServicio, FechaOcupacion, HoraOcupacion
+                    FROM (
+                        SELECT
+                            e.IdAtencion,
+                            e.IdServicio,
+                            e.FechaOcupacion,
+                            e.HoraOcupacion,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY e.IdAtencion, e.IdServicio
+                                ORDER BY e.Secuencia DESC
+                            ) AS rn
+                        FROM AtencionesEstanciaHospitalaria e WITH (NOLOCK)
+                    ) y
+                    WHERE rn = 1
+                ) est ON est.IdAtencion = a.IdCuentaAtencion AND est.IdServicio = s.IdServicio
                 WHERE s.IdTipoServicio = 3
         `;
 
