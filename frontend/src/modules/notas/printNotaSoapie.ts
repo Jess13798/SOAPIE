@@ -263,12 +263,9 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         .print-header { min-height: 14mm; position: relative; }
         h1 { font-size: 14pt; letter-spacing: 0.04em; margin: 0 0 2mm; padding: 2mm 35mm 0; text-align: center; }
         .logo { height: 12mm; object-fit: contain; position: absolute; right: 0; top: 0; width: 32mm; }
-        .identity { border: 1px solid #334155; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 3mm; }
-        .identity div { border: 1px solid #cbd5e1; min-width: 0; overflow-wrap: anywhere; padding: 1mm; }
+        .identity { border: 1px solid #334155; display: grid; grid-template-columns: 2fr 0.85fr 1fr 1fr; margin-bottom: 3mm; }
+        .identity div { border: 1px solid #cbd5e1; min-width: 0; overflow-wrap: anywhere; padding: 1mm 1.5mm; }
         .label { color: #475569; display: block; font-size: 6pt; font-weight: bold; margin-bottom: 0.5mm; text-transform: uppercase; }
-        .identity .patient-name { grid-column: span 2; }
-        .bed-code { display: block; font-size: 7pt; margin-top: 0.5mm; }
-        .bed-code .label { display: inline; margin-right: 1mm; }
         .soap { border-collapse: collapse; table-layout: fixed; width: 100%; }
         .soap tr { break-inside: avoid; }
         .soap th, .soap td { border: 1px solid #475569; padding: 2mm; vertical-align: top; }
@@ -284,9 +281,10 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         .empty { color: #64748b; font-style: italic; }
         .signature { break-inside: avoid; margin-top: 14mm; }
         .signature-info { font-size: 8pt; margin-bottom: 14mm; text-align: center; }
-        .signature-lines { display: grid; gap: 20mm; grid-template-columns: 1fr 1fr; text-align: center; }
-        .signature-lines > div { border-top: 1px solid #334155; font-size: 8pt; padding-top: 2mm; }
-        .signature-lines > .signature-mark { border: 0; min-height: 15mm; padding: 0; }
+        .signature-lines { align-items: end; display: grid; gap: 20mm; grid-template-columns: 1fr 1fr; text-align: center; }
+        .signature-lines > div { border: 0; font-size: 8pt; padding: 0; }
+        .signature-lines > .signature-mark { border: 0; padding: 0; }
+        .signature-nurse-name { display: block; font-size: 9pt; font-weight: bold; line-height: 1.2; min-height: 6mm; padding-bottom: 1mm; }
         .signature-mark .signature-name {
           color: #172554;
           display: block;
@@ -297,13 +295,13 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
           overflow-wrap: anywhere;
           transform: rotate(-3deg);
         }
-        .signature-mark .signature-baseline { border-top: 1px solid #334155; display: block; margin-top: 1mm; }
-        .signature-mark .signature-caption {
+        .signature-baseline { border-top: 1px solid #334155; display: block; margin-top: 1mm; }
+        .signature-caption {
           color: #64748b;
           display: block;
-          font-size: 6pt;
+          font-size: 6.5pt;
           font-style: normal;
-          margin-top: 1mm;
+          margin-top: 1.5mm;
           text-transform: uppercase;
         }
         @media print { body { padding: 9mm; } }
@@ -316,7 +314,8 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         <img class="logo" src="${escapeHtml(logoUrl)}" alt="Logo">
       </header>
       <div class="identity">
-        <div class="patient-name"><span class="label">Paciente</span>${valueOrDash(patientName)}<span class="bed-code"><span class="label">Código de cama</span>${valueOrDash(bedCode)}</span></div>
+        <div><span class="label">Paciente</span>${valueOrDash(patientName)}</div>
+        <div><span class="label">Código de cama</span>${valueOrDash(bedCode)}</div>
         <div><span class="label">DNI / identificación</span>${valueOrDash(patient.dni)}</div>
         <div><span class="label">Historia clínica</span>${valueOrDash(patient.historiaClinica)}</div>
         <div><span class="label">Cuenta</span>${valueOrDash(patient.numCuenta)}</div>
@@ -337,7 +336,11 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
       <footer class="signature">
         <p class="signature-info"><strong>Enfermero/a:</strong> ${valueOrDash(nota.enfermera)}</p>
         <div class="signature-lines">
-          <div>Nombre del/de la enfermero/a</div>
+          <div>
+            <span class="signature-nurse-name">${valueOrDash(nota.enfermera)}</span>
+            <span class="signature-baseline"></span>
+            <span class="signature-caption">Nombre del/de la enfermero/a</span>
+          </div>
           <div class="signature-mark">
             <span class="signature-name">${valueOrDash(nota.enfermera)}</span>
             <span class="signature-baseline"></span>
