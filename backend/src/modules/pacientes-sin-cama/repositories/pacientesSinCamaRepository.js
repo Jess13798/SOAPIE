@@ -307,6 +307,20 @@ async function registrarTransferenciaEstancia({
             return { success: true, duplicada: true };
         }
 
+        const notaPendiente = await request.query(`
+            SELECT TOP (1) IdNotaEnfermeria
+            FROM dbo.NotaEnfermeria WITH (UPDLOCK, HOLDLOCK)
+            WHERE IdCuenta = @idAtencion
+              AND Fecha_Hora_Fin IS NULL;
+        `);
+        if (notaPendiente.recordset?.length) {
+            const error = new Error(
+                'No se puede transferir: hay una nota de enfermería sin firmar en esta cuenta. Fírmela antes de continuar.',
+            );
+            error.code = 'PENDING_UNSIGNED_NURSING_NOTE';
+            throw error;
+        }
+
         const secuenciaResult = await request.query(`
             SELECT ISNULL(MAX(Secuencia), 0) + 1 AS siguiente
             FROM AtencionesEstanciaHospitalaria

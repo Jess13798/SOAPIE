@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const notasRepository = require('./notasRepository');
 const notasService = require('../services/notasService');
+const dbHelper = require('../../../../dbHelper');
 
 function guardarNota(nota) {
     return notasService.guardarNota(nota, '300');
@@ -50,6 +51,19 @@ function notePayload(overrides = {}) {
         signosVitales: { ...payload.signosVitales, ...overrides.signosVitales },
     };
 }
+
+test('getAllNotas reads CIE-10 from Diagnosticos, not AtencionesDiagnosticos', async (context) => {
+    let query;
+    context.mock.method(dbHelper, 'query', async (statement) => {
+        query = statement;
+        return { recordset: [] };
+    });
+
+    await notasRepository.getAllNotas();
+
+    assert.match(query, /diagnosticoPlan\.CodigoCIE10/);
+    assert.doesNotMatch(query, /diagnosticoAtencionPlan\.CodigoCIE10/);
+});
 
 test('guardarNota rejects a note without a valid patient id', async () => {
     await assert.rejects(guardarNota({

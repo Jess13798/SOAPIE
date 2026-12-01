@@ -24,26 +24,71 @@
       </div>
     </Transition>
 
-    <!-- Confirmación de firma -->
+    <!-- Simulación del flujo de firma electrónica -->
     <Teleport to="body">
       <div
-        v-if="pendingSignNote"
+        v-if="signFlowOpen"
         class="fixed inset-0 z-[220] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
         @keydown.esc="cancelSign"
       >
         <section
           role="alertdialog"
           aria-modal="true"
-          aria-labelledby="sign-confirmation-title"
-          aria-describedby="sign-confirmation-message"
+          aria-labelledby="sign-simulation-title"
+          aria-describedby="sign-simulation-message"
           class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
         >
-          <h2 id="sign-confirmation-title" class="text-lg font-black text-slate-900">
-            ¿Desea firmar la nota de enfermería?
-          </h2>
-          <p id="sign-confirmation-message" class="mt-3 text-sm leading-relaxed text-slate-600">
-            Después de firmarla no se podrán realizar cambios y la nota quedará disponible solo en modo lectura.
-          </p>
+          <div class="mb-5 flex items-center gap-3">
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+              <CreditCard v-if="signStage === 'insert-card'" class="h-6 w-6" />
+              <KeyRound v-else class="h-6 w-6" />
+            </div>
+            <div>
+              <p class="text-[10px] font-black uppercase tracking-widest text-sky-700">Firma electrónica · Demostración</p>
+              <h2 id="sign-simulation-title" class="text-lg font-black text-slate-900">
+                {{ signStage === 'insert-card' ? 'Inserte el DNI electrónico' : 'Ingrese el PIN de demostración' }}
+              </h2>
+            </div>
+          </div>
+
+          <template v-if="signStage === 'insert-card'">
+            <div class="rounded-xl border border-sky-200 bg-sky-50 p-4">
+              <div class="flex items-center gap-3">
+                <CreditCard class="h-8 w-8 shrink-0 text-sky-700" />
+                <p id="sign-simulation-message" class="text-sm leading-relaxed text-slate-700">
+                  Conecte el lector e inserte su DNI electrónico para continuar con la firma de la nota.
+                </p>
+              </div>
+            </div>
+            <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+              Simulación visual: no se conecta a un lector ni se validan certificados. No ingrese su PIN real.
+            </p>
+          </template>
+
+          <form v-else @submit.prevent="submitDemoPin">
+            <p id="sign-simulation-message" class="mb-4 text-sm leading-relaxed text-slate-600">
+              En un sistema real, el PIN se valida de forma segura con el DNI electrónico. Para esta demostración use el PIN ficticio <strong>1234</strong>.
+            </p>
+            <label for="demo-sign-pin" class="mb-1 block text-xs font-bold text-slate-700">PIN ficticio</label>
+            <input
+              id="demo-sign-pin"
+              v-model="demoPin"
+              type="password"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="8"
+              pattern="[0-9]*"
+              autofocus
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-base tracking-[0.3em] outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+              placeholder="Ingrese 1234"
+              aria-describedby="demo-pin-hint"
+            />
+            <p id="demo-pin-hint" class="mt-1 text-xs text-slate-500">El PIN solo se usa para esta simulación y no se guarda.</p>
+            <p v-if="demoPinError" role="alert" class="mt-2 text-sm font-semibold text-red-700">
+              {{ demoPinError }}
+            </p>
+          </form>
+
           <div class="mt-6 flex justify-end gap-3">
             <button
               type="button"
@@ -53,11 +98,20 @@
               Cancelar
             </button>
             <button
+              v-if="signStage === 'insert-card'"
+              type="button"
+              class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-sky-800"
+              @click="insertDemoCard"
+            >
+              Simular inserción
+            </button>
+            <button
+              v-else
               type="button"
               class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-blue-800"
-              @click="confirmSign"
+              @click="submitDemoPin"
             >
-              Sí, firmar
+              Firmar nota
             </button>
           </div>
         </section>
@@ -74,6 +128,19 @@
       <span>
         Ficha incompleta: falta rellenar <strong>{{ soapieFaltantes.join(', ') }}</strong> antes de poder firmar.
       </span>
+    </div>
+
+    <div v-if="selectedPatient && showHistoryButton" class="flex justify-end">
+      <button
+        ref="nursingHistoryTrigger"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-expanded="showNursingHistory"
+        class="rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-bold text-sky-800 shadow-sm transition-colors hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"
+        @click="openNursingHistory"
+      >
+        Ver notas anteriores del paciente
+      </button>
     </div>
 
     <!-- Fila de Signos Vitales -->
@@ -109,7 +176,7 @@
     <footer class="modal-footer sticky bottom-0 z-10 mt-auto py-2.5 px-3 sm:px-4 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end items-center gap-2.5 sm:gap-3 rounded-b-xl">
       <template v-if="!isReadOnly">
         <button 
-          @click="() => handleSubmit(true)"
+          @click="startSignFlow"
           :disabled="isSubmitting"
           class="flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 sm:px-6 py-2.5 sm:py-2 text-xs font-bold text-white hover:bg-blue-700 transition-all shadow-md shadow-blue-200 active:scale-95 disabled:cursor-wait disabled:opacity-60"
         >
@@ -130,16 +197,26 @@
         {{ initialNota?.isFirmada ? 'Nota Firmada (Solo Lectura)' : 'Nota Pendiente (Solo Lectura)' }}
       </div>
     </footer>
+
+    <NursingNotesHistoryModal
+      v-if="selectedPatient && showHistoryButton"
+      :is-open="showNursingHistory"
+      :patient="selectedPatient"
+      :notas="notasHistoricas"
+      :current-note-id="initialNota?.id"
+      @close="showNursingHistory = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed } from 'vue'
-import { Save, CheckCircle, AlertCircle } from 'lucide-vue-next'
+import { ref, reactive, watch, computed, nextTick } from 'vue'
+import { Save, CheckCircle, AlertCircle, CreditCard, KeyRound } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria, PlanCuidadoNota, ServicioPlanificado } from '@/types'
 import VitalsGrid from './VitalsGrid.vue'
 import SoapieEditor from './SoapieEditor.vue'
 import ServicioPlanSelector from './ServicioPlanSelector.vue'
+import NursingNotesHistoryModal from './NursingNotesHistoryModal.vue'
 import { extractWongBakerScore, removeWongBakerMarker, type WongBakerScore } from '../wongBaker'
 import { CAMPOS_OBLIGATORIOS_POR_DEFECTO, type RangoVital } from '../vitalesConfig'
 import {
@@ -160,6 +237,8 @@ const props = withDefaults(defineProps<{
   // Nota más reciente del paciente. Solo se usa al crear una nota NUEVA, para
   // precargar el plan de cuidados (NANDA/NOC/NIC) del turno anterior.
   notaAnterior?: NotaEnfermeria | null
+  notasHistoricas?: NotaEnfermeria[]
+  showHistoryButton?: boolean
   isReadOnly?: boolean
   isSubmitting?: boolean
   // Signos vitales que exige el servicio actual (los define el backend).
@@ -168,11 +247,14 @@ const props = withDefaults(defineProps<{
 }>(), {
   camposObligatorios: () => [...CAMPOS_OBLIGATORIOS_POR_DEFECTO],
   rangosVitales: () => ({}),
+  notasHistoricas: () => [],
+  showHistoryButton: true,
 })
 
 const emit = defineEmits<{
   save: [nota: NotaEnfermeria]
   sign: [nota: NotaEnfermeria]
+  'refresh-history': []
 }>()
 
 // --- State ---
@@ -181,7 +263,23 @@ const toast = ref<{ show: boolean; message: string; type: 'success' | 'error' }>
   message: '',
   type: 'success',
 })
-const pendingSignNote = ref<NotaEnfermeria | null>(null)
+const signFlowOpen = ref(false)
+const signStage = ref<'insert-card' | 'pin'>('insert-card')
+const demoPin = ref('')
+const demoPinError = ref('')
+const showNursingHistory = ref(false)
+const nursingHistoryTrigger = ref<HTMLButtonElement | null>(null)
+
+function openNursingHistory() {
+  showNursingHistory.value = true
+  emit('refresh-history')
+}
+
+watch(showNursingHistory, async isOpen => {
+  if (isOpen) return
+  await nextTick()
+  nursingHistoryTrigger.value?.focus()
+})
 
 const defaultForm = () => ({
   peso: props.initialNota?.signosVitales?.peso ?? "",
@@ -373,13 +471,33 @@ function showToast(message: string, type: 'success' | 'error') {
 }
 
 function cancelSign() {
-  pendingSignNote.value = null
+  signFlowOpen.value = false
+  signStage.value = 'insert-card'
+  demoPin.value = ''
+  demoPinError.value = ''
 }
 
-function confirmSign() {
-  if (!pendingSignNote.value || props.isSubmitting || props.isReadOnly) return
-  emit('sign', pendingSignNote.value)
-  pendingSignNote.value = null
+function startSignFlow() {
+  if (props.isSubmitting || props.isReadOnly) return
+  signStage.value = 'insert-card'
+  demoPin.value = ''
+  demoPinError.value = ''
+  signFlowOpen.value = true
+}
+
+function insertDemoCard() {
+  signStage.value = 'pin'
+  demoPin.value = ''
+  demoPinError.value = ''
+}
+
+function submitDemoPin() {
+  if (demoPin.value !== '1234') {
+    demoPinError.value = 'PIN de demostración incorrecto. Ingrese 1234 para continuar.'
+    return
+  }
+  cancelSign()
+  handleSubmit(true, true)
 }
 
 function normalizedText(value: unknown) {
@@ -563,7 +681,7 @@ function validateVitales(isExistingNote: boolean, changedVitalFields: string[]) 
   return ''
 }
 
-function handleSubmit(shouldSign = false) {
+function handleSubmit(shouldSign = false, signatureVerified = false) {
   if (!props.selectedPatient) {
     showToast('Seleccione un paciente antes de continuar.', 'error')
     return
@@ -690,7 +808,11 @@ function handleSubmit(shouldSign = false) {
   }
 
   if (shouldSign) {
-    pendingSignNote.value = nota
+    if (signatureVerified) {
+      emit('sign', nota)
+    } else {
+      startSignFlow()
+    }
   } else {
     emit('save', nota)
   }

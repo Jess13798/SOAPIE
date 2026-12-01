@@ -64,6 +64,19 @@
             </div>
 
             <button
+              ref="nursingHistoryButton"
+              type="button"
+              aria-label="Ver historial de notas de enfermería"
+              aria-haspopup="dialog"
+              :aria-expanded="showNursingHistory"
+              @click="openNursingHistory"
+              class="flex h-8 w-8 items-center justify-center rounded-md border border-violet-700 bg-violet-600 text-white shadow-sm transition-colors hover:bg-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+              title="Historial de notas de enfermería"
+            >
+              <History class="h-4 w-4" />
+            </button>
+
+            <button
               v-if="nota && !isNaN(Number(nota.id))"
               @click="showVitalsHistory = true"
               type="button"
@@ -181,6 +194,7 @@
           :enfermera-prop="enfermeraMostrada"
           :initial-nota="nota"
           :nota-anterior="notaAnterior"
+          :show-history-button="false"
           :campos-obligatorios="camposObligatorios"
           :rangos-vitales="rangosVitales"
           :is-read-only="!!nota?.isFirmada || !puedeEditarNota"
@@ -218,17 +232,25 @@
     :patient="patient"
     @close="showKardex = false"
   />
+  <NursingNotesHistoryModal
+    :is-open="showNursingHistory"
+    :patient="patient"
+    :notas="notasHistoricas"
+    :current-note-id="nota?.id"
+    @close="showNursingHistory = false"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { PlusCircle, X, Clock, Pencil, ClipboardList, Plus, Book, Activity, Printer, Droplet } from 'lucide-vue-next'
+import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { PlusCircle, X, Clock, Pencil, ClipboardList, Plus, Book, Activity, Printer, Droplet, History } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria } from '@/types'
 import NewNoteForm from './NewNoteForm.vue'
 import VitalsHistoryModal from '@/modules/vitales/components/VitalsHistoryModal.vue'
 import VitalsChartModal from '@/modules/vitales/components/VitalsChartModal.vue'
 import BalanceHidricoModal from '@/modules/balance-hidrico/components/BalanceHidricoModal.vue'
 import KardexModal from '@/modules/kardex/components/KardexModal.vue'
+import NursingNotesHistoryModal from './NursingNotesHistoryModal.vue'
 import { printNotaSoapie } from '../printNotaSoapie'
 
 const formRef = ref<InstanceType<typeof NewNoteForm> | null>(null)
@@ -236,9 +258,11 @@ const showVitalsHistory = ref(false)
 const showBasicVitals = ref(false)
 const showBalanceHidrico = ref(false)
 const showKardex = ref(false)
+const showNursingHistory = ref(false)
+const nursingHistoryButton = ref<HTMLButtonElement | null>(null)
 const printError = ref('')
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   isOpen: boolean
   patient: Patient
   noteNumber: number
@@ -246,16 +270,30 @@ const props = defineProps<{
   // Nota más reciente del paciente, para heredar el plan de cuidados al crear
   // una nota nueva (el formulario la ignora cuando se está editando `nota`).
   notaAnterior?: NotaEnfermeria | null
+  notasHistoricas?: NotaEnfermeria[]
   isSubmitting?: boolean
   // Signos vitales que exige el servicio seleccionado.
   camposObligatorios?: string[]
   rangosVitales?: Record<string, import('../vitalesConfig').RangoVital>
-}>()
+}>(), {
+  notasHistoricas: () => [],
+})
+
+watch(showNursingHistory, async isOpen => {
+  if (isOpen || !props.isOpen) return
+  await nextTick()
+  nursingHistoryButton.value?.focus()
+})
+
+watch(() => props.isOpen, isOpen => {
+  if (!isOpen) showNursingHistory.value = false
+})
 
 const emit = defineEmits<{
   close: []
   save: [nota: NotaEnfermeria]
   sign: [nota: NotaEnfermeria]
+  'refresh-history': []
 }>()
 
 // --- Header Logic ---
@@ -282,6 +320,11 @@ const puedeEditarNota = computed(() => {
 // Arreglo estable: evita que el reloj (que re-renderiza cada segundo) entregue
 // una referencia nueva y dispare recargas en los modales de vitales.
 const registrosTemporalesNota = computed(() => props.nota?.historialTemporalSignosVitales || [])
+
+function openNursingHistory() {
+  showNursingHistory.value = true
+  emit('refresh-history')
+}
 
 const updateClock = () => {
   const now = new Date()

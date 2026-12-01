@@ -1,7 +1,7 @@
 <!-- Propósito: Implementación del archivo Dashboard.vue. -->
 
 <template>
-  <div class="flex h-screen overflow-hidden bg-background">
+  <div class="flex h-screen flex-col overflow-hidden bg-background">
     <div
       v-if="notaError"
       role="alert"
@@ -11,50 +11,74 @@
       <button type="button" class="font-black text-red-700" aria-label="Cerrar error" @click="notaError = ''">×</button>
     </div>
 
-    <!-- Mobile overlay -->
-    <Transition name="fade">
-      <div
-        v-if="sidebarOpen"
-        class="fixed inset-0 z-40 bg-foreground/20 lg:hidden"
-        @click="sidebarOpen = false"
-      />
-    </Transition>
-
-    <!-- Sidebar -->
-    <div
-      :class="[
-        'fixed inset-y-0 left-0 z-50 transform transition-transform duration-200 ease-in-out lg:relative lg:translate-x-0',
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      ]"
-    >
-      <AppSidebar
-        :active-view="activeView"
-        @change-view="handleChangeView"
-      />
-    </div>
-
-    <!-- Main Content -->
-    <main class="flex flex-1 flex-col overflow-hidden">
-      <!-- Top Bar -->
-      <header class="flex items-center gap-3 border-b border-border bg-card px-4 py-0 lg:px-6 sticky top-0 z-30">
+    <!-- Top Bar (Full Width) -->
+    <header class="flex items-center justify-between gap-3 border-b border-sky-950/50 bg-gradient-to-r from-sky-900 to-sky-800 px-3 py-2 lg:px-4 z-40 flex-shrink-0 shadow-sm">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Mobile sidebar toggle -->
         <button
-          class="flex h-9 w-9 items-center justify-center rounded-md text-card-foreground hover:bg-muted lg:hidden"
+          type="button"
+          class="flex h-9 w-9 items-center justify-center rounded-lg text-sky-100 hover:bg-sky-700/60 hover:text-white lg:hidden transition-colors"
           @click="sidebarOpen = !sidebarOpen"
-          :aria-label="sidebarOpen ? 'Cerrar menu' : 'Abrir menu'"
+          :aria-label="sidebarOpen ? 'Cerrar menú' : 'Abrir menú'"
         >
           <X v-if="sidebarOpen" class="h-5 w-5" />
           <Menu v-else class="h-5 w-5" />
         </button>
-        <div class="flex-1 overflow-hidden">
-          <h2 class="text-sm sm:text-[13px] font-black text-slate-800 uppercase tracking-tight truncate leading-none mb-0 mt-0">{{ viewTitle }}</h2>
-        </div>
-        <div class="hidden sm:block">
-          <span class="text-sm font-extrabold text-slate-700 uppercase">Usuario: {{ empleadoLogueado }}</span>
-        </div>
-      </header>
 
-      <!-- Content Area -->
-      <div class="flex-1 flex flex-col min-h-0 overflow-hidden p-3 lg:p-4 bg-slate-50">
+        <!-- Desktop sidebar collapse toggle -->
+        <button
+          type="button"
+          class="hidden lg:flex h-9 w-9 items-center justify-center rounded-lg text-sky-100 hover:bg-sky-700/60 hover:text-white transition-colors"
+          @click="sidebarCollapsed = !sidebarCollapsed"
+          :title="sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'"
+          aria-label="Alternar menú lateral"
+        >
+          <Menu class="h-5 w-5" />
+        </button>
+
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg overflow-hidden bg-white p-0.5 shadow-xs ring-1 ring-white/20">
+            <img src="/logo.webp" alt="Hospital Regional de Cañete - Rezola" class="h-full w-full object-contain" />
+          </div>
+          <div class="leading-tight min-w-0">
+            <h1 class="text-sm font-bold text-white tracking-tight truncate">Hospital Regional de Cañete</h1>
+            <p class="text-[11px] font-medium text-sky-200/85 hidden sm:block leading-none mt-0.5">Sistema de Enfermería</p>
+          </div>
+        </div>
+      </div>
+
+      <UserMenu :nombre="empleadoLogueado" />
+    </header>
+
+    <!-- Body below Top Bar -->
+    <div class="relative flex flex-1 min-h-0 overflow-hidden">
+      <!-- Mobile overlay -->
+      <Transition name="fade">
+        <div
+          v-if="sidebarOpen"
+          class="fixed inset-0 z-30 bg-foreground/20 lg:hidden"
+          @click="sidebarOpen = false"
+        />
+      </Transition>
+
+      <!-- Sidebar -->
+      <div
+        :class="[
+          'fixed inset-y-0 left-0 top-[53px] z-30 transform transition-transform duration-200 ease-in-out lg:relative lg:top-0 lg:translate-x-0',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        ]"
+      >
+        <AppSidebar
+          :active-view="activeView"
+          :is-collapsed="sidebarCollapsed"
+          @change-view="handleChangeView"
+        />
+      </div>
+
+      <!-- Main Content -->
+      <main class="flex flex-1 flex-col min-w-0 overflow-hidden">
+        <!-- Content Area -->
+        <div class="flex-1 flex flex-col min-h-0 overflow-hidden p-3 lg:p-4 bg-sky-100">
         <!-- Pacientes view -->
         <div v-if="activeView === 'pacientes'" class="flex-1 flex flex-col min-h-0">
           <PatientListView 
@@ -94,9 +118,11 @@
           :pacientes="pacientes"
           :selected-patient="selectedPatient"
           :nota-anterior="notaAnteriorSeleccionada"
+          :notas-historicas="notas"
           :campos-obligatorios="camposObligatoriosVitales"
           :rangos-vitales="rangosVitales"
           @save="onSaveNote"
+          @refresh-history="cargarNotasDesdeBackend"
         />
 
         <!-- Vitals overview -->
@@ -108,6 +134,7 @@
 
       </div>
     </main>
+    </div>
 
     <!-- Modals -->
     <NewNoteModal
@@ -116,12 +143,14 @@
       :patient="patientForNewNote"
       :nota="selectedNoteForModal || undefined"
       :nota-anterior="notaAnteriorPacienteSeleccionado"
+      :notas-historicas="notas"
       :campos-obligatorios="camposObligatoriosVitales"
       :rangos-vitales="rangosVitales"
       :note-number="modalNoteNumber"
       :is-submitting="isSavingNote"
       @save="onSaveNote"
       @sign="onSignNote"
+      @refresh-history="cargarNotasDesdeBackend"
       @close="handleCloseModal"
     />
 
@@ -179,6 +208,7 @@ import { Menu, X } from 'lucide-vue-next'
 import type { Patient, NotaEnfermeria } from '@/types'
 import type { PacienteBusqueda } from '@/services/api'
 import AppSidebar from '@/components/AppSidebar.vue'
+import UserMenu from '@/components/UserMenu.vue'
 import SuccessModal from '@/components/SuccessModal.vue'
 import PatientListView from '@/modules/pacientes/components/PatientListView.vue'
 import BedModal from '@/modules/pacientes/components/BedModal.vue'
@@ -259,6 +289,7 @@ const {
 
 // 4. Estado de Navegación y UI
 const activeView = ref('pacientes')
+const sidebarCollapsed = ref(false)
 const notaError = ref('')
 let notaErrorTimer: ReturnType<typeof setTimeout> | null = null
 let notaErrorClickHandler: (() => void) | null = null
