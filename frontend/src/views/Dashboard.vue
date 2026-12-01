@@ -330,6 +330,8 @@ const {
 } = useDashboard({
   activeView,
   selectedPatient,
+  patientForNewNote,
+  selectedNoteForModal,
   pacientes,
   notas,
   servicioSeleccionado,
