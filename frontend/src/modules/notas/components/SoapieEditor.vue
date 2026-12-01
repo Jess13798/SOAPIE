@@ -6,7 +6,7 @@
       <div
         :ref="(el) => setCardRef(tab.id, el as HTMLElement | null)"
         :class="[
-          'flex flex-col rounded-xl border bg-white shadow-xs transition-all overflow-hidden',
+          'flex flex-col rounded-xl border bg-white shadow-xs transition-all overflow-visible',
           activeTab === tab.id
             ? 'border-sky-400 ring-2 ring-sky-500/15'
             : 'border-slate-200 hover:border-slate-300'
@@ -14,7 +14,7 @@
         @click="selectTab(tab.id)"
       >
         <!-- Cabecera compacta de la sección -->
-        <div class="flex items-center justify-between gap-2 border-b border-sky-100 bg-sky-50/80 px-3 py-2">
+        <div class="flex items-center justify-between gap-2 rounded-t-xl border-b border-sky-100 bg-sky-50/80 px-3 py-2">
           <div class="flex items-center gap-2 min-w-0">
             <span
               :class="[
@@ -50,12 +50,14 @@
         <!-- Cuadro de texto principal (siempre arriba, nunca se desplaza al abrir paneles) -->
         <textarea
           :id="`soapie-${tab.id}`"
+          :ref="(el) => setTextareaRef(tab.id, el as HTMLTextAreaElement | null)"
           v-model="(form as any)[tab.id]"
           :placeholder="(soapiePlaceholders as any)[tab.id]"
           :disabled="readOnly"
           rows="4"
-          class="min-h-[96px] w-full border-none bg-transparent px-3.5 py-3 text-[13px] font-medium text-slate-800 leading-relaxed focus:outline-none focus:ring-0 resize-y placeholder:italic placeholder:text-slate-400 disabled:opacity-100 disabled:text-slate-800"
+          class="min-h-[96px] w-full border-none bg-transparent px-3.5 py-3 text-[13px] font-medium text-slate-800 leading-relaxed focus:outline-none focus:ring-0 resize-none overflow-hidden placeholder:italic placeholder:text-slate-400 disabled:opacity-100 disabled:text-slate-800"
           @focus="selectTab(tab.id)"
+          @input="onTextareaInput(tab.id)"
         ></textarea>
 
         <!-- Escala de caras Wong-Baker debajo del texto (solo en Plan) -->
@@ -105,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { NotaFormState } from '../notaForm'
 import { WONG_BAKER_FACES, type WongBakerScore } from '../wongBaker'
 import WongBakerFace from './WongBakerFace.vue'
@@ -127,19 +129,42 @@ const painScore = defineModel<WongBakerScore | null>('painScore', { default: nul
 
 const editorRef = ref<HTMLElement | null>(null)
 const cardRefs: Partial<Record<SectionId, HTMLElement | null>> = {}
+const textareaRefs: Partial<Record<SectionId, HTMLTextAreaElement | null>> = {}
 
 function setCardRef(id: SectionId, el: HTMLElement | null) {
   cardRefs[id] = el
 }
 
-function selectTab(id: SectionId) {
-  const changed = activeTab.value !== id
-  activeTab.value = id
-  if (!changed) return
+function autoResizeTextarea(el: HTMLTextAreaElement | null | undefined) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${Math.max(el.scrollHeight, 96)}px`
+}
 
+function setTextareaRef(id: SectionId, el: HTMLTextAreaElement | null) {
+  textareaRefs[id] = el
+  if (el) autoResizeTextarea(el)
+}
+
+function onTextareaInput(id: SectionId) {
+  autoResizeTextarea(textareaRefs[id])
+}
+
+function resizeAllTextareas() {
   nextTick(() => {
-    cardRefs[id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    for (const id of Object.keys(textareaRefs) as SectionId[]) {
+      autoResizeTextarea(textareaRefs[id])
+    }
   })
+}
+
+watch(
+  () => [props.form.s, props.form.o, props.form.a, props.form.p, props.form.i, props.form.e],
+  () => resizeAllTextareas(),
+)
+
+function selectTab(id: SectionId) {
+  activeTab.value = id
 }
 
 function handleClickOutside(event: MouseEvent) {
@@ -154,6 +179,7 @@ function handleClickOutside(event: MouseEvent) {
 
 onMounted(() => {
   window.addEventListener('mousedown', handleClickOutside)
+  resizeAllTextareas()
 })
 
 onBeforeUnmount(() => {

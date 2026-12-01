@@ -33,7 +33,7 @@
         </div>
 
         <!-- Datos del paciente -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/60 px-5 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/60 px-5 py-2.5">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-xs font-bold text-white shadow-xs">
               {{ (patient.apellido || '').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'PA' }}
@@ -43,9 +43,23 @@
               <span class="block truncate text-sm font-bold text-slate-800">{{ patient.apellido }}</span>
             </div>
           </div>
-          <div class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 bg-white px-2.5 py-1 text-xs shadow-2xs">
-            <span class="font-semibold text-emerald-700">Servicio actual</span>
-            <span class="font-bold text-slate-800">{{ patient.servicio || 'N/D' }}</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <div class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-white px-2 py-1 text-[11px] shadow-2xs">
+              <span class="font-semibold text-emerald-700">Edad</span>
+              <span class="font-bold text-slate-800">{{ patient.edad }} {{ patient.edadDescripcion || 'años' }}</span>
+            </div>
+            <div class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-white px-2 py-1 text-[11px] shadow-2xs">
+              <span class="font-semibold text-emerald-700">Sexo</span>
+              <span class="font-bold text-slate-800">{{ patient.genero === 'F' ? 'Femenino' : 'Masculino' }}</span>
+            </div>
+            <div v-if="patient.numCuenta" class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-white px-2 py-1 text-[11px] shadow-2xs">
+              <span class="font-semibold text-emerald-700">Cuenta</span>
+              <span class="font-bold text-slate-800 tabular-nums">{{ patient.numCuenta }}</span>
+            </div>
+            <div class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-white px-2 py-1 text-[11px] shadow-2xs">
+              <span class="font-semibold text-emerald-700">Servicio</span>
+              <span class="font-bold text-slate-800">{{ patient.servicio || 'N/D' }}</span>
+            </div>
           </div>
         </div>
 
@@ -198,6 +212,7 @@ import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { ArrowLeftRight, X, Clock3 } from 'lucide-vue-next'
 import type { Patient } from '@/types'
 import { catalogosService } from '@/services/api'
+import { filtrarServiciosCompatibles } from '../transferenciaReglas'
 
 const props = defineProps<{
   isOpen: boolean
@@ -264,10 +279,14 @@ const editandoMedico = ref(false)
 const editandoDiagnostico = ref(false)
 const diagnosticoSeleccionadoResumen = ref('')
 
+const serviciosCompatibles = computed(() =>
+  filtrarServiciosCompatibles(props.servicios || [], props.patient),
+)
+
 const filteredServicios = computed(() => {
-  if (mostrarTodosServicios.value) return props.servicios || []
+  const list = serviciosCompatibles.value
+  if (mostrarTodosServicios.value) return list
   const q = servicioSearch.value.trim().toLowerCase()
-  const list = props.servicios || []
   if (!q) return list
   return list.filter(s => s.Nombre.toLowerCase().includes(q))
 })

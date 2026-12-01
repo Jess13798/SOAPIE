@@ -384,9 +384,20 @@ export interface ServicioCatalogo {
     nombre: string
 }
 
+const medicosPorEspecialidadCache = new Map<string, Promise<Medico[]>>()
+
 export const catalogosService = {
     getMedicosPorEspecialidad(especialidadId: string | number): Promise<Medico[]> {
-        return request<Medico[]>(`/medicos?especialidadId=${encodeURIComponent(especialidadId)}`)
+        const key = String(especialidadId)
+        const cached = medicosPorEspecialidadCache.get(key)
+        if (cached) return cached
+        const req = request<Medico[]>(`/medicos?especialidadId=${encodeURIComponent(especialidadId)}`)
+            .catch((err) => {
+                medicosPorEspecialidadCache.delete(key)
+                throw err
+            })
+        medicosPorEspecialidadCache.set(key, req)
+        return req
     },
 
     getDiagnosticosPorCuenta(idCuentaAtencion: string | number): Promise<Diagnostico[]> {

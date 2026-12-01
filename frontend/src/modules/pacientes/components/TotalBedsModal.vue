@@ -22,65 +22,36 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 p-4 lg:grid-cols-2">
+        <div class="p-4">
           <div class="overflow-hidden rounded-lg border border-slate-200">
-            <div class="max-h-[72vh] overflow-y-auto">
+            <div class="max-h-[72vh] overflow-x-auto overflow-y-auto">
               <table class="w-full border-collapse text-left">
-                <thead>
+                <thead class="sticky top-0 z-10">
                   <tr class="bg-cyan-600 text-white">
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cama</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cuenta</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Historia</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Paciente</th>
-                    <th class="px-2 py-2 text-[10px] font-bold uppercase whitespace-nowrap">Estado</th>
+                    <th class="px-3 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cama</th>
+                    <th class="px-3 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cuenta</th>
+                    <th class="px-3 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Historia</th>
+                    <th class="px-3 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Paciente</th>
+                    <th class="px-3 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Ingreso al servicio</th>
+                    <th class="px-3 py-2 text-[10px] font-bold uppercase whitespace-nowrap">Estado</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   <tr
-                    v-for="row in camasIzquierda"
-                    :key="`left-${row.cama}-${row.nroCuenta}-${row.historia}`"
-                    class="odd:bg-slate-50 even:bg-white"
+                    v-for="row in camasOrdenadas"
+                    :key="`${row.cama}-${row.nroCuenta}-${row.historia}`"
+                    class="odd:bg-slate-50 even:bg-white hover:bg-sky-50/60 transition-colors"
                   >
-                    <td class="px-2 py-1.5 text-xs font-bold text-slate-700 whitespace-nowrap">{{ row.cama || '-' }}</td>
-                    <td class="px-2 py-1.5 text-xs text-slate-700 whitespace-nowrap">{{ row.nroCuenta || '' }}</td>
-                    <td class="px-2 py-1.5 text-xs text-slate-700 whitespace-nowrap">{{ row.historia || '' }}</td>
-                    <td class="px-2 py-1.5 text-xs font-semibold whitespace-nowrap" :class="row.paciente ? 'text-slate-800' : 'text-slate-400'">
+                    <td class="px-3 py-2 text-xs font-bold text-slate-700 whitespace-nowrap">{{ row.cama || '-' }}</td>
+                    <td class="px-3 py-2 text-xs text-slate-700 whitespace-nowrap tabular-nums">{{ row.nroCuenta || '' }}</td>
+                    <td class="px-3 py-2 text-xs text-slate-700 whitespace-nowrap tabular-nums">{{ row.historia || '' }}</td>
+                    <td class="px-3 py-2 text-xs font-semibold whitespace-nowrap" :class="row.paciente ? 'text-slate-800' : 'text-slate-400'">
                       {{ row.paciente || '' }}
                     </td>
-                    <td class="px-2 py-1.5 text-[10px] font-bold uppercase whitespace-nowrap" :class="row.ocupada ? 'text-red-600' : 'text-emerald-600'">
-                      {{ row.ocupada ? 'Ocupada' : 'Disponible' }}
+                    <td class="px-3 py-2 text-xs text-slate-600 whitespace-nowrap tabular-nums">
+                      {{ row.ocupada ? (row.fechaIngreso || '—') : '' }}
                     </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="overflow-hidden rounded-lg border border-slate-200">
-            <div class="max-h-[72vh] overflow-y-auto">
-              <table class="w-full border-collapse text-left">
-                <thead>
-                  <tr class="bg-cyan-600 text-white">
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cama</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Cuenta</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Historia</th>
-                    <th class="px-2 py-2 text-[11px] font-bold uppercase whitespace-nowrap">Paciente</th>
-                    <th class="px-2 py-2 text-[10px] font-bold uppercase whitespace-nowrap">Estado</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr
-                    v-for="row in camasDerecha"
-                    :key="`right-${row.cama}-${row.nroCuenta}-${row.historia}`"
-                    class="odd:bg-slate-50 even:bg-white"
-                  >
-                    <td class="px-2 py-1.5 text-xs font-bold text-slate-700 whitespace-nowrap">{{ row.cama || '-' }}</td>
-                    <td class="px-2 py-1.5 text-xs text-slate-700 whitespace-nowrap">{{ row.nroCuenta || '' }}</td>
-                    <td class="px-2 py-1.5 text-xs text-slate-700 whitespace-nowrap">{{ row.historia || '' }}</td>
-                    <td class="px-2 py-1.5 text-xs font-semibold whitespace-nowrap" :class="row.paciente ? 'text-slate-800' : 'text-slate-400'">
-                      {{ row.paciente || '' }}
-                    </td>
-                    <td class="px-2 py-1.5 text-[10px] font-bold uppercase whitespace-nowrap" :class="row.ocupada ? 'text-red-600' : 'text-emerald-600'">
+                    <td class="px-3 py-2 text-[10px] font-bold uppercase whitespace-nowrap" :class="row.ocupada ? 'text-red-600' : 'text-emerald-600'">
                       {{ row.ocupada ? 'Ocupada' : 'Disponible' }}
                     </td>
                   </tr>
@@ -132,12 +103,9 @@ const camasOrdenadas = computed(() => {
       nroCuenta: p.numCuenta || '',
       historia: p.historiaClinica || '',
       paciente: p.apellido || '',
+      fechaIngreso: p.fechaIngreso || '',
       ocupada: !!p.numCuenta,
     }))
     .sort((a, b) => compareCama(a.cama, b.cama))
 })
-
-const mitad = computed(() => Math.ceil(camasOrdenadas.value.length / 2))
-const camasIzquierda = computed(() => camasOrdenadas.value.slice(0, mitad.value))
-const camasDerecha = computed(() => camasOrdenadas.value.slice(mitad.value))
 </script>
