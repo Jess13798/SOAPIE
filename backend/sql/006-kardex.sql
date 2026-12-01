@@ -5,7 +5,6 @@ IF OBJECT_ID(N'dbo.KardexEnfermeria', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.KardexEnfermeria (
         IdKardex INT IDENTITY(1,1) PRIMARY KEY,
-        IdPaciente INT NOT NULL,
         IdCuenta INT NOT NULL,
         IdServicio INT NULL,
         Fecha DATE NOT NULL,

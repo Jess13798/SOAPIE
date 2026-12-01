@@ -5,7 +5,6 @@ IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'BalanceHidrico')
 BEGIN
     CREATE TABLE dbo.BalanceHidrico (
         IdBalance INT IDENTITY(1,1) PRIMARY KEY,
-        IdPaciente INT NOT NULL,
         IdCuenta INT NULL,
         IdServicio INT NULL,
         Fecha DATE NOT NULL,

@@ -141,8 +141,4 @@ app.use((req, res, next) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Servidor escuchando en http://localhost:${PORT}`);
-
-    // Aplica al vuelo las migraciones pendientes de `backend/sql`.
-    // No bloquea el arranque ni tumba el servidor si la BD no responde.
-    ejecutarMigracionesAlArrancar();
 });

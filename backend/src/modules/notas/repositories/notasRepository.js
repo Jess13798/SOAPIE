@@ -59,7 +59,6 @@ function bindNota(request, nota) {
 
 
 function bindVitales(request, signosVitales, metadata) {
-    request.input('idPacienteVital', sql.Int, metadata.idPaciente);
     request.input('idCuentaVital', sql.Int, metadata.idCuenta);
     request.input('fechaVital', sql.DateTime, metadata.fechaHora);
     request.input('idEmpleadoVital', sql.Int, metadata.idEmpleado);
@@ -203,13 +202,13 @@ async function guardarNotaCompleta(nota) {
             bindVitales(vitalRequest, nota.signosVitales, nota);
             await vitalRequest.query(`
                 INSERT INTO dbo.NotaEnfermeriaSignosVitales (
-                    IdNotaEnfermeria, IdPaciente, IdCuentaatencion, Fecha_Hora,
+                    IdNotaEnfermeria, IdCuentaatencion, Fecha_Hora,
                     IdEmpleado, Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
                     Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
                     Temperatura, Saturacion
                 )
                 VALUES (
-                    @idNotaVital, @idPacienteVital, @idCuentaVital, @fechaVital,
+                    @idNotaVital, @idCuentaVital, @fechaVital,
                     @idEmpleadoVital, @peso, @talla, @pCefalico, @pAbdominal, @hemoglucotest,
                     @presionArterial, @frecuenciaCardiaca, @frecuenciaRespiratoria,
                     @temperatura, @saturacion
@@ -226,12 +225,24 @@ async function guardarNotaCompleta(nota) {
                 servicioPlan.IdProducto,
                 servicioPlan.IdOrden,
                 servicioPlan.Cantidad,
-                servicioPlan.IdAtencionDiagnostico,
+                atencionDiagnostico.IdAtencionDiagnostico,
                 servicioPlan.CodigoCIE10,
                 orden.IdEstadoFacturacion
             FROM dbo.NotaEnfermeriaPlanServicio AS servicioPlan
             LEFT JOIN dbo.FactOrdenServicio AS orden
                 ON orden.IdOrden = servicioPlan.IdOrden
+            LEFT JOIN dbo.FacturacionServicioDespacho AS despachoPlan
+                ON despachoPlan.idOrden = servicioPlan.IdOrden
+               AND despachoPlan.IdProducto = servicioPlan.IdProducto
+            LEFT JOIN dbo.Atenciones AS atencionOrden
+                ON atencionOrden.IdCuentaAtencion = orden.IdCuentaAtencion
+            OUTER APPLY (
+                SELECT TOP (1) ad.IdAtencionDiagnostico
+                FROM dbo.AtencionesDiagnosticos AS ad
+                WHERE ad.IdAtencion = atencionOrden.IdAtencion
+                  AND ad.IdDiagnostico = despachoPlan.idDiagnostico
+                ORDER BY ad.IdAtencionDiagnostico
+            ) AS atencionDiagnostico
             WHERE servicioPlan.IdNotaEnfermeria = @idNotaServiciosExistentes;
         `);
         const serviciosPrevios = resPrev.recordset || [];
@@ -301,20 +312,18 @@ async function guardarNotaCompleta(nota) {
 
         // Vincular balances hídricos que se hayan creado en la misma atención
         // mientras la nota aún no tenía IdNota generado (evita duplicados o nulos).
-        if (nota.idPaciente) {
+        if (nota.idCuenta) {
             try {
                 const balanceRequest = transaction.request();
                 balanceRequest.input('idNotaBalance', sql.Int, idNota);
-                balanceRequest.input('idPacienteBalance', sql.Int, nota.idPaciente);
-                balanceRequest.input('idCuentaBalance', sql.Int, nota.idCuenta || null);
+                balanceRequest.input('idCuentaBalance', sql.Int, nota.idCuenta);
                 balanceRequest.input('fechaNotaBalance', sql.Date, fechaHoraInicio || new Date());
                 await balanceRequest.query(`
                     IF OBJECT_ID(N'dbo.BalanceHidrico', N'U') IS NOT NULL
                     BEGIN
                         UPDATE dbo.BalanceHidrico
                         SET IdNota = @idNotaBalance
-                        WHERE IdPaciente = @idPacienteBalance
-                          AND (IdCuenta = @idCuentaBalance OR (@idCuentaBalance IS NULL AND IdCuenta IS NULL))
+                        WHERE IdCuenta = @idCuentaBalance
                           AND Fecha = @fechaNotaBalance
                           AND IdNota IS NULL;
                     END
@@ -370,7 +379,7 @@ async function guardarNotaCompleta(nota) {
                 servicioPlan.CodigoServicio,
                 servicioPlan.NombreServicio,
                 COALESCE(despachoPlan.Cantidad, servicioPlan.Cantidad) AS Cantidad,
-                servicioPlan.IdAtencionDiagnostico,
+                atencionDiagnostico.IdAtencionDiagnostico,
                 COALESCE(
                     diagnosticoDirecto.CodigoCIE10,
                     diagnosticoAtencion.CodigoCIE10,
@@ -712,6 +721,8 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
                 `No se puede registrar el CPT ${idProducto} en GalenHos: no tiene precio activo ni está marcado SeUsaSinPrecio para el financiamiento ${idTipoFinanciamiento}.`,
             );
         } else {
+            // 1. Crea la cabecera de la orden en GalenHos (dbo.FactOrdenServicioAgregar1)
+            //    usando la fecha/hora del servidor SQL y el punto de carga 1 (Consumo en el Servicio).
             const fechaHoraServidor = await obtenerFechaHoraServidorCpt(transaction);
             const galenRequest = transaction.request();
             galenRequest.output('IdOrden', sql.Int);
@@ -826,12 +837,11 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
     request.input('idProductoPlanServicio', sql.Int, idProducto);
     request.input('idOrdenPlanServicio', sql.Int, idOrdenAsignado || null);
     request.input('cantidadPlanServicio', sql.Int, servicio.cantidad);
-    request.input('idAtencionDiagnosticoPlanServicio', sql.Int, diagnostico.IdAtencionDiagnostico);
     request.input('codigoCIE10PlanServicio', sql.VarChar(10), diagnostico.CodigoCIE10);
     const result = await request.query(`
         INSERT INTO dbo.NotaEnfermeriaPlanServicio (
             IdNotaEnfermeria, IdProducto, CodigoServicio, NombreServicio, IdOrden,
-            Cantidad, IdAtencionDiagnostico, CodigoCIE10
+            Cantidad, CodigoCIE10
         )
         SELECT
             @idNotaPlanServicio,
@@ -840,7 +850,6 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
             servicio.Nombre,
             @idOrdenPlanServicio,
             @cantidadPlanServicio,
-            @idAtencionDiagnosticoPlanServicio,
             @codigoCIE10PlanServicio
         FROM dbo.FactCatalogoServicios AS servicio
         WHERE servicio.IdProducto = @idProductoPlanServicio
@@ -1034,7 +1043,7 @@ const NOTAS_QUERY = `
         servicioPlan.NombreServicio AS PlanServicioNombre,
         servicioPlan.IdOrden AS PlanServicioIdOrden,
         COALESCE(despachoPlan.Cantidad, servicioPlan.Cantidad) AS PlanServicioCantidad,
-        servicioPlan.IdAtencionDiagnostico AS PlanServicioIdAtencionDiagnostico,
+        diagnosticoAtencionPlan.IdAtencionDiagnostico AS PlanServicioIdAtencionDiagnostico,
         COALESCE(
             diagnosticoDirectoPlan.CodigoCIE10,
             diagnosticoPlan.CodigoCIE10,
@@ -1085,7 +1094,9 @@ const NOTAS_QUERY = `
 
 
 async function getAllNotas() {
-    return dbHelper.query(`${NOTAS_QUERY} ORDER BY n.Fecha_Hora_Inicio DESC, n.IdNotaEnfermeria DESC;`);
+    return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
+        { name: 'IdPaciente', type: sql.Int, value: null },
+    ]);
 }
 
 /**
@@ -1094,10 +1105,9 @@ async function getAllNotas() {
  */
 
 async function getNotasPorPaciente(idPaciente) {
-    return dbHelper.query(
-        `${NOTAS_QUERY} WHERE n.IdPaciente = @idPaciente ORDER BY n.Fecha_Hora_Inicio DESC, n.IdNotaEnfermeria DESC;`,
-        [{ name: 'idPaciente', type: sql.Int, value: idPaciente }]
-    );
+    return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
+        { name: 'IdPaciente', type: sql.Int, value: idPaciente },
+    ]);
 }
 
 /**

@@ -52,17 +52,16 @@ function notePayload(overrides = {}) {
     };
 }
 
-test('getAllNotas reads CIE-10 from Diagnosticos, not AtencionesDiagnosticos', async (context) => {
-    let query;
-    context.mock.method(dbHelper, 'query', async (statement) => {
-        query = statement;
+test('getAllNotas delegates to dbo.usp_ObtenerNotasEnfermeria stored procedure', async (context) => {
+    let procedureName;
+    context.mock.method(dbHelper, 'executeProcedure', async (name) => {
+        procedureName = name;
         return { recordset: [] };
     });
 
     await notasRepository.getAllNotas();
 
-    assert.match(query, /diagnosticoPlan\.CodigoCIE10/);
-    assert.doesNotMatch(query, /diagnosticoAtencionPlan\.CodigoCIE10/);
+    assert.equal(procedureName, 'dbo.usp_ObtenerNotasEnfermeria');
 });
 
 test('guardarNota rejects a note without a valid patient id', async () => {

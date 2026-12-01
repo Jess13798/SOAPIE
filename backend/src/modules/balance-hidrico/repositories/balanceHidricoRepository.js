@@ -5,44 +5,13 @@ const sql = require('mssql');
 const { query, executeProcedure } = require('../../../../dbHelper');
 
 /**
- * Implementa la operación "asegurarTabla".
- * Mantiene aislada la responsabilidad principal de este archivo.
- */
-
-async function asegurarTabla() {
-    await query(`
-        IF OBJECT_ID(N'dbo.BalanceHidrico', N'U') IS NULL
-        BEGIN
-            CREATE TABLE dbo.BalanceHidrico (
-                IdBalance INT IDENTITY(1,1) PRIMARY KEY,
-                IdPaciente INT NOT NULL,
-                IdCuenta INT NULL,
-                IdServicio INT NULL,
-                Fecha DATE NOT NULL,
-                Turno VARCHAR(10) NOT NULL,
-                Tipo VARCHAR(10) NOT NULL,
-                Concepto VARCHAR(50) NOT NULL,
-                Cantidad DECIMAL(8,2) NOT NULL,
-                IdEmpleado INT NULL,
-                FechaHora DATETIME NOT NULL DEFAULT GETDATE(),
-                IdNota INT NULL
-            );
-            CREATE INDEX IX_BalanceHidrico_Cuenta_Fecha
-                ON dbo.BalanceHidrico (IdCuenta, Fecha);
-        END
-    `);
-}
-
-/**
  * Implementa la operación "guardarRegistro".
  * Mantiene aislada la responsabilidad principal de este archivo.
  */
 
 
 async function guardarRegistro(nota) {
-    await asegurarTabla();
     const idNota = nota.idNota ? Number(nota.idNota) : null;
-    const idPaciente = nota.pacienteId ? Number(nota.pacienteId) : null;
     const idCuenta = nota.idCuenta ? Number(nota.idCuenta) : null;
     const idServicio = nota.servicioId ? Number(nota.servicioId) : null;
     const idEmpleado = nota.idEmpleado ? Number(nota.idEmpleado) : null;
@@ -54,7 +23,6 @@ async function guardarRegistro(nota) {
 
     const result = await executeProcedure('dbo.usp_GuardarBalanceHidrico', [
         { name: 'IdNota', type: sql.Int, value: idNota },
-        { name: 'IdPaciente', type: sql.Int, value: idPaciente },
         { name: 'IdCuenta', type: sql.Int, value: idCuenta },
         { name: 'IdServicio', type: sql.Int, value: idServicio },
         { name: 'Fecha', type: sql.Date, value: fecha },
@@ -80,10 +48,9 @@ async function guardarRegistro(nota) {
 
 
 async function obtenerRegistros(idCuenta, fecha) {
-    await asegurarTabla();
     const cuentaId = idCuenta ? Number(idCuenta) : null;
     if (!cuentaId) return [];
-    let sqlText = `SELECT IdBalance, IdPaciente, IdCuenta, IdServicio, Fecha, Turno, Tipo, Concepto, Cantidad, IdEmpleado, FechaHora
+    let sqlText = `SELECT IdBalance, IdCuenta, IdServicio, Fecha, Turno, Tipo, Concepto, Cantidad, IdEmpleado, FechaHora
                    FROM dbo.BalanceHidrico WHERE IdCuenta = @idCuenta`;
     const params = [{ name: 'idCuenta', type: sql.Int, value: cuentaId }];
     if (fecha) {
