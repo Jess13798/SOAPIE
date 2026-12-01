@@ -95,6 +95,13 @@ router.post('/transferencia-estancia', async (req, res) => {
         });
         res.json({ success: true, ...resultado });
     } catch (err) {
+        if (err?.code === 'PENDING_UNSIGNED_NURSING_NOTE') {
+            return res.status(409).json({
+                success: false,
+                code: err.code,
+                mensaje: err.message,
+            });
+        }
         console.error('Error en /api/transferencia-estancia:', err);
         res.status(500).json({ success: false, mensaje: 'Error en el servidor: ' + err.message });
     }

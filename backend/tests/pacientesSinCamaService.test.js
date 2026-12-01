@@ -4,9 +4,65 @@ process.env.DOTENV_CONFIG_QUIET = 'true';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const sql = require('mssql');
+const dbHelper = require('../dbHelper');
 
 const pacientesSinCamaRepository = require('../src/modules/pacientes-sin-cama/repositories/pacientesSinCamaRepository');
 const pacientesSinCamaService = require('../src/modules/pacientes-sin-cama/services/pacientesSinCamaService');
+
+async function prepararBDTransferenciaFalsa(t, hayNotaPendiente) {
+    await dbHelper.closePool();
+
+    const queries = [];
+    const transactionState = { committed: false, rolledBack: false };
+    const transaction = {
+        async begin() {},
+        async commit() { transactionState.committed = true; },
+        async rollback() { transactionState.rolledBack = true; },
+    };
+
+    class FakeTransaction {
+        constructor() {
+            return transaction;
+        }
+    }
+
+    t.mock.method(sql, 'connect', async () => ({ async close() {} }));
+    t.mock.method(sql, 'Transaction', FakeTransaction);
+    t.mock.method(sql.Request.prototype, 'input', function () {
+        return this;
+    });
+    t.mock.method(sql.Request.prototype, 'query', async function (statement) {
+        queries.push(statement);
+        if (statement.includes('sp_getapplock')) {
+            return { recordset: [{ ResultadoBloqueo: 0 }] };
+        }
+        if (statement.includes('FROM AtencionesEstanciaHospitalaria WITH')) {
+            return { recordset: [] };
+        }
+        if (statement.includes('FROM dbo.NotaEnfermeria')) {
+            return {
+                recordset: hayNotaPendiente ? [{ IdNotaEnfermeria: 5 }] : [],
+            };
+        }
+        if (statement.includes('SELECT ISNULL(MAX(Secuencia), 0) + 1')) {
+            return { recordset: [{ siguiente: 1 }] };
+        }
+        return { recordset: [], rowsAffected: [1] };
+    });
+
+    return { queries, transactionState };
+}
+
+function payloadTransferencia() {
+    return {
+        idAtencion: 20,
+        idServicio: 3,
+        idPaciente: 100,
+        fechaOcupacion: '20261130',
+        horaOcupacion: '15:00',
+    };
+}
 
 /**
  * Implementa la operación "silenciarErrores".
@@ -86,6 +142,49 @@ test('registrarTransferenciaEstancia delega y propaga el resultado', async (t) =
 
     assert.equal(resultado.success, true);
     assert.deepEqual(repo.mock.calls[0].arguments[0], payload);
+});
+
+test('registrarTransferenciaEstancia cancela antes de mutar si la cuenta tiene nota sin firmar', async (t) => {
+    const { queries, transactionState } = await prepararBDTransferenciaFalsa(t, true);
+
+    try {
+        await assert.rejects(
+            pacientesSinCamaRepository.registrarTransferenciaEstancia(payloadTransferencia()),
+            {
+                code: 'PENDING_UNSIGNED_NURSING_NOTE',
+                message: /nota de enfermería sin firmar/i,
+            },
+        );
+
+        assert.ok(queries.some((query) => (
+            /WHERE IdCuenta = @idAtencion\s+AND Fecha_Hora_Fin IS NULL/i.test(query)
+        )));
+        assert.equal(
+            queries.some((query) => /^\s*(UPDATE|INSERT)\b/i.test(query)),
+            false,
+            'no debe modificar cama, cuenta o estancia',
+        );
+        assert.equal(transactionState.committed, false);
+        assert.equal(transactionState.rolledBack, true);
+    } finally {
+        await dbHelper.closePool();
+    }
+});
+
+test('registrarTransferenciaEstancia continúa si la cuenta no tiene notas sin firmar', async (t) => {
+    const { transactionState } = await prepararBDTransferenciaFalsa(t, false);
+
+    try {
+        const resultado = await pacientesSinCamaRepository.registrarTransferenciaEstancia(
+            payloadTransferencia(),
+        );
+
+        assert.deepEqual(resultado, { success: true });
+        assert.equal(transactionState.committed, true);
+        assert.equal(transactionState.rolledBack, false);
+    } finally {
+        await dbHelper.closePool();
+    }
 });
 
 test('los servicios propagan el error del repositorio', async (t) => {

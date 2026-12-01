@@ -107,3 +107,23 @@ test('la migración incremental crea la relación de servicios planificados para
     assert.match(sql, /COL_LENGTH\(N'dbo\.NotaEnfermeriaPlanServicio', N'IdAtencionDiagnostico'\)/i);
     assert.match(sql, /COL_LENGTH\(N'dbo\.NotaEnfermeriaPlanServicio', N'CodigoCIE10'\)/i);
 });
+
+test('la migración backfill clasifica las notas históricas sin IdServicio', () => {
+    const sql = fs.readFileSync(
+        path.join(__dirname, '..', 'sql', '008-backfill-nota-enfermeria-servicio.sql'),
+        'utf8',
+    );
+    assert.match(sql, /UPDATE\s+n/i);
+    assert.match(sql, /SET\s+n\.IdServicio\s*=|SET\s+IdServicio\s*=/i);
+    assert.match(sql, /AtencionesEstanciaHospitalaria/i);
+    assert.match(sql, /n\.IdServicio\s+IS\s+NULL/i);
+});
+
+test('la migración agrega CodigoCIE10 a planes de servicio existentes', () => {
+    const sql = fs.readFileSync(
+        path.join(__dirname, '..', 'sql', '009-nota-enfermeria-plan-servicio-codigo-cie10.sql'),
+        'utf8',
+    );
+    assert.match(sql, /COL_LENGTH\(N'dbo\.NotaEnfermeriaPlanServicio', N'CodigoCIE10'\)\s+IS\s+NULL/i);
+    assert.match(sql, /ADD CodigoCIE10 VARCHAR\(10\) NULL/i);
+});

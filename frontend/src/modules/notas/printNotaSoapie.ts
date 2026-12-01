@@ -155,7 +155,7 @@ function renderPlanServices(nota: NotaEnfermeria): string {
   if (!servicios.length) return ''
 
   const rows = servicios.map(servicio => (
-    `<li><strong>${valueOrDash(servicio.codigo)}</strong> — ${valueOrDash(servicio.nombre)}</li>`
+    `<li><strong>${valueOrDash(servicio.codigo)}</strong> — ${valueOrDash(servicio.nombre)} · <strong>Cantidad:</strong> ${valueOrDash(servicio.cantidad ?? 1)} · <strong>CIE-10:</strong> ${valueOrDash(servicio.codigoCIE10)}</li>`
   )).join('')
   return `<div class="planned-services"><strong>Servicios planificados:</strong><ul>${rows}</ul></div>`
 }
@@ -237,6 +237,7 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
   if (!printWindow) return false
 
   const patientName = patient.nombreCompleto || `${patient.nombre} ${patient.apellido}`.trim()
+  const bedCode = patient.cama || patient.habitacion
   const carePlanAnalysis = renderCarePlan(nota.planCuidados, 'analysis')
   const objectiveContent = [textBlock(nota.objetivo), renderRequiredVitals(nota)].filter(Boolean).join('<br>')
   const analysisText = freeAnalysisText(nota.analisis)
@@ -266,6 +267,8 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         .identity div { border: 1px solid #cbd5e1; min-width: 0; overflow-wrap: anywhere; padding: 1mm; }
         .label { color: #475569; display: block; font-size: 6pt; font-weight: bold; margin-bottom: 0.5mm; text-transform: uppercase; }
         .identity .patient-name { grid-column: span 2; }
+        .bed-code { display: block; font-size: 7pt; margin-top: 0.5mm; }
+        .bed-code .label { display: inline; margin-right: 1mm; }
         .soap { border-collapse: collapse; table-layout: fixed; width: 100%; }
         .soap tr { break-inside: avoid; }
         .soap th, .soap td { border: 1px solid #475569; padding: 2mm; vertical-align: top; }
@@ -282,7 +285,27 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         .signature { break-inside: avoid; margin-top: 14mm; }
         .signature-info { font-size: 8pt; margin-bottom: 14mm; text-align: center; }
         .signature-lines { display: grid; gap: 20mm; grid-template-columns: 1fr 1fr; text-align: center; }
-        .signature-lines div { border-top: 1px solid #334155; font-size: 8pt; padding-top: 2mm; }
+        .signature-lines > div { border-top: 1px solid #334155; font-size: 8pt; padding-top: 2mm; }
+        .signature-lines > .signature-mark { border: 0; min-height: 15mm; padding: 0; }
+        .signature-mark .signature-name {
+          color: #172554;
+          display: block;
+          font-family: "Segoe Script", "Brush Script MT", cursive;
+          font-size: 17pt;
+          font-style: italic;
+          line-height: 1.2;
+          overflow-wrap: anywhere;
+          transform: rotate(-3deg);
+        }
+        .signature-mark .signature-baseline { border-top: 1px solid #334155; display: block; margin-top: 1mm; }
+        .signature-mark .signature-caption {
+          color: #64748b;
+          display: block;
+          font-size: 6pt;
+          font-style: normal;
+          margin-top: 1mm;
+          text-transform: uppercase;
+        }
         @media print { body { padding: 9mm; } }
         @media screen { body { margin: 8mm auto; max-width: 192mm; } }
       </style>
@@ -293,7 +316,7 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         <img class="logo" src="${escapeHtml(logoUrl)}" alt="Logo">
       </header>
       <div class="identity">
-        <div class="patient-name"><span class="label">Paciente</span>${valueOrDash(patientName)}</div>
+        <div class="patient-name"><span class="label">Paciente</span>${valueOrDash(patientName)}<span class="bed-code"><span class="label">Código de cama</span>${valueOrDash(bedCode)}</span></div>
         <div><span class="label">DNI / identificación</span>${valueOrDash(patient.dni)}</div>
         <div><span class="label">Historia clínica</span>${valueOrDash(patient.historiaClinica)}</div>
         <div><span class="label">Cuenta</span>${valueOrDash(patient.numCuenta)}</div>
@@ -315,7 +338,11 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
         <p class="signature-info"><strong>Enfermero/a:</strong> ${valueOrDash(nota.enfermera)}</p>
         <div class="signature-lines">
           <div>Nombre del/de la enfermero/a</div>
-          <div>Firma</div>
+          <div class="signature-mark">
+            <span class="signature-name">${valueOrDash(nota.enfermera)}</span>
+            <span class="signature-baseline"></span>
+            <span class="signature-caption">Firma simulada · sin validación digital</span>
+          </div>
         </div>
       </footer>
     </body>
@@ -324,12 +351,6 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
   printWindow.document.open()
   printWindow.document.write(html)
   printWindow.document.close()
-  /**
-
-   * Implementa la operación "printWhenReady" mediante una función auxiliar exportable.
-
-   */
-
   const printWhenReady = () => {
     printWindow.focus()
     printWindow.print()

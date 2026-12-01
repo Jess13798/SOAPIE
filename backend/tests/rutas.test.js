@@ -241,6 +241,32 @@ test('POST /notas responde 403 si la nota pertenece a otra enfermera', async (t)
     assert.match(respuesta.body.mensaje, /enfermera que creó la nota/i);
 });
 
+test('POST /transferencia-estancia responde 409 si hay una nota sin firmar', async (t) => {
+    const pacientesSinCamaModule = require('../src/modules/pacientes-sin-cama');
+    t.mock.method(pacientesSinCamaModule, 'registrarTransferenciaEstancia', async () => {
+        const error = new Error('Hay una nota de enfermería sin firmar en esta cuenta.');
+        error.code = 'PENDING_UNSIGNED_NURSING_NOTE';
+        throw error;
+    });
+
+    const respuesta = await invocarPost(
+        require('../src/modules/pacientes-sin-cama/routes'),
+        '/transferencia-estancia',
+        {
+            idAtencion: 20,
+            idServicio: 3,
+            fechaOcupacion: '20261130',
+            horaOcupacion: '15:00',
+        },
+        { idEmpleado: 300 },
+    );
+
+    assert.equal(respuesta.status, 409);
+    assert.equal(respuesta.body.success, false);
+    assert.equal(respuesta.body.code, 'PENDING_UNSIGNED_NURSING_NOTE');
+    assert.match(respuesta.body.mensaje, /nota de enfermería sin firmar/i);
+});
+
 test('el router de notas expone las rutas de notas y vitales', () => {
     const notas = require('../src/modules/notas/routes');
     const rutas = notas.stack.filter((c) => c.route).map((c) => `${Object.keys(c.route.methods)[0]} ${c.route.path}`);
