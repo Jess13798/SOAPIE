@@ -132,11 +132,8 @@ async function guardarNotaCompleta(nota) {
         }
 
         const serviciosRequest = transaction.request();
-        serviciosRequest.input('idNotaPlanServicio', sql.Int, idNota);
-        await serviciosRequest.query(`
-            DELETE FROM dbo.NotaEnfermeriaPlanServicio
-            WHERE IdNotaEnfermeria = @idNotaPlanServicio;
-        `);
+        serviciosRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+        await serviciosRequest.execute('dbo.usp_LimpiarPlanServiciosNota');
 
         let financiamientoCuenta = null;
         if (nota.idCuenta && nota.serviciosPlanificados.length > 0) {
@@ -171,19 +168,10 @@ async function guardarNotaCompleta(nota) {
         if (nota.idCuenta) {
             try {
                 const balanceRequest = transaction.request();
-                balanceRequest.input('idNotaBalance', sql.Int, idNota);
-                balanceRequest.input('idCuentaBalance', sql.Int, nota.idCuenta);
-                balanceRequest.input('fechaNotaBalance', sql.Date, fechaHoraInicio || new Date());
-                await balanceRequest.query(`
-                    IF OBJECT_ID(N'dbo.BalanceHidrico', N'U') IS NOT NULL
-                    BEGIN
-                        UPDATE dbo.BalanceHidrico
-                        SET IdNota = @idNotaBalance
-                        WHERE IdCuenta = @idCuentaBalance
-                          AND Fecha = @fechaNotaBalance
-                          AND IdNota IS NULL;
-                    END
-                `);
+                balanceRequest.input('IdNota', sql.Int, idNota);
+                balanceRequest.input('IdCuenta', sql.Int, nota.idCuenta);
+                balanceRequest.input('Fecha', sql.Date, fechaHoraInicio || new Date());
+                await balanceRequest.execute('dbo.usp_VincularBalanceHidricoNota');
             } catch {
                 // No rompe la nota si la tabla de balance aún no existe
             }
@@ -244,34 +232,9 @@ async function saveDiagnosis(transaction, idNota, idNANDA) {
 
 async function obtenerDiagnosticoAtencion(transaction, idCuenta, idAtencionDiagnostico) {
     const request = transaction.request();
-    request.input('idCuentaDiagnostico', sql.Int, idCuenta);
-    request.input('idAtencionDiagnostico', sql.Int, idAtencionDiagnostico ?? null);
-    const result = await request.query(`
-        SELECT TOP (1)
-            ad.IdAtencionDiagnostico,
-            ad.IdDiagnostico,
-            d.CodigoCIE10
-        FROM dbo.Atenciones AS a
-        INNER JOIN dbo.AtencionesDiagnosticos AS ad
-            ON ad.IdAtencion = a.IdAtencion
-        INNER JOIN dbo.SubclasificacionDiagnosticos AS s
-            ON s.IdSubclasificacionDx = ad.IdSubclasificacionDx
-        INNER JOIN dbo.Diagnosticos AS d
-            ON d.IdDiagnostico = ad.IdDiagnostico
-        WHERE a.IdCuentaAtencion = @idCuentaDiagnostico
-          AND (
-              @idAtencionDiagnostico IS NULL
-              OR ad.IdAtencionDiagnostico = @idAtencionDiagnostico
-          )
-        ORDER BY
-            CASE s.Codigo
-                WHEN 'D' THEN 1
-                WHEN 'R' THEN 2
-                WHEN 'P' THEN 3
-                ELSE 4
-            END,
-            ad.IdAtencionDiagnostico;
-    `);
+    request.input('IdCuentaAtencion', sql.Int, idCuenta);
+    request.input('IdAtencionDiagnostico', sql.Int, idAtencionDiagnostico ?? null);
+    const result = await request.execute('dbo.usp_ObtenerDiagnosticosPorCuenta');
     return result.recordset?.[0] ?? null;
 }
 
@@ -578,30 +541,12 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
     }
 
     const request = transaction.request();
-    request.input('idNotaPlanServicio', sql.Int, idNota);
-    request.input('idProductoPlanServicio', sql.Int, idProducto);
-    request.input('idOrdenPlanServicio', sql.Int, idOrdenAsignado || null);
-    request.input('cantidadPlanServicio', sql.Int, servicio.cantidad);
-    request.input('codigoCIE10PlanServicio', sql.VarChar(10), diagnostico.CodigoCIE10);
-    const result = await request.query(`
-        INSERT INTO dbo.NotaEnfermeriaPlanServicio(
-            IdNotaEnfermeria, IdProducto, CodigoServicio, NombreServicio, IdOrden,
-            Cantidad, CodigoCIE10
-        )
-        SELECT
-        @idNotaPlanServicio,
-        servicio.IdProducto,
-            servicio.Codigo,
-            servicio.Nombre,
-            @idOrdenPlanServicio,
-            @cantidadPlanServicio,
-            @codigoCIE10PlanServicio
-        FROM dbo.FactCatalogoServicios AS servicio
-        WHERE servicio.IdProducto = @idProductoPlanServicio
-          AND servicio.idEstado = 1;
-
-        SELECT @@ROWCOUNT AS FilasInsertadas;
-        `);
+    request.input('IdNotaEnfermeria', sql.Int, idNota);
+    request.input('IdProducto', sql.Int, idProducto);
+    request.input('IdOrden', sql.Int, idOrdenAsignado || null);
+    request.input('Cantidad', sql.Int, servicio.cantidad);
+    request.input('CodigoCIE10', sql.VarChar(10), diagnostico.CodigoCIE10);
+    const result = await request.execute('dbo.usp_InsertarPlanServicioNota');
 
     if (result.recordset[0].FilasInsertadas !== 1) {
         throw createRepositoryError(
