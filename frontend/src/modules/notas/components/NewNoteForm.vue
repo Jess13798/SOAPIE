@@ -159,6 +159,13 @@
       :read-only="isReadOnly"
       :permite-editar-analisis="true"
     >
+      <template #after-a>
+        <SoapieCarePlanSelector
+          v-model="planCuidados"
+          section="a"
+          :disabled="isReadOnly"
+        />
+      </template>
       <template #after-p>
         <ServicioPlanSelector
           v-model="serviciosPlanificados"
@@ -215,6 +222,7 @@ import { Save, CheckCircle, AlertCircle, CreditCard, KeyRound } from 'lucide-vue
 import type { Patient, NotaEnfermeria, PlanCuidadoNota, ServicioPlanificado } from '@/types'
 import VitalsGrid from './VitalsGrid.vue'
 import SoapieEditor from './SoapieEditor.vue'
+import SoapieCarePlanSelector from './SoapieCarePlanSelector.vue'
 import ServicioPlanSelector from './ServicioPlanSelector.vue'
 import NursingNotesHistoryModal from './NursingNotesHistoryModal.vue'
 import { extractWongBakerScore, removeWongBakerMarker, type WongBakerScore } from '../wongBaker'

@@ -2,7 +2,7 @@
 // Responsable de mantener separadas las reglas de este archivo.
 
 const sql = require('mssql');
-const { query, executeProcedure } = require('../../../../dbHelper');
+const { executeProcedure } = require('../../../../dbHelper');
 
 /**
  * Implementa la operación "guardarRegistro".
@@ -36,50 +36,31 @@ async function guardarRegistro(nota) {
 }
 
 /**
-
-
  * Implementa la operación "obtenerRegistros".
-
-
  * Mantiene aislada la responsabilidad principal de este archivo.
-
-
  */
-
 
 async function obtenerRegistros(idCuenta, fecha) {
     const cuentaId = idCuenta ? Number(idCuenta) : null;
     if (!cuentaId) return [];
-    let sqlText = `SELECT IdBalance, IdCuenta, IdServicio, Fecha, Turno, Tipo, Concepto, Cantidad, IdEmpleado, FechaHora
-                   FROM dbo.BalanceHidrico WHERE IdCuenta = @idCuenta`;
-    const params = [{ name: 'idCuenta', type: sql.Int, value: cuentaId }];
-    if (fecha) {
-        sqlText += ' AND Fecha = @fecha';
-        params.push({ name: 'fecha', type: sql.Date, value: fecha });
-    }
-    sqlText += ' ORDER BY FechaHora ASC';
-    const result = await query(sqlText, params);
+    const result = await executeProcedure('dbo.usp_ObtenerBalanceHidrico', [
+        { name: 'IdCuenta', type: sql.Int, Value: cuentaId },
+        { name: 'Fecha', type: sql.Date, value: fecha || null },
+    ]);
     return result.recordset || [];
 }
 
 /**
-
-
- * Implementa la operación "eliminarRegistro".
-
-
+ * Implementa la operación "eliminarRegistro"
  * Mantiene aislada la responsabilidad principal de este archivo.
-
-
  */
 
 
 async function eliminarRegistro(id) {
-    await asegurarTabla();
     const idNum = Number(id);
     if (!idNum) throw new Error('Id inválido');
-    await query('DELETE FROM dbo.BalanceHidrico WHERE IdBalance = @id', [
-        { name: 'id', type: sql.Int, value: idNum },
+    await executeProcedure('dbo.usp_EliminarBalanceHidrico', [
+        { name: 'IdBalance', type: sql.Int, Value: idNum },
     ]);
     return { success: true };
 }

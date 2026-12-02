@@ -1,12 +1,12 @@
 <!-- Propósito: Componente visual del módulo "notas". -->
 
 <template>
-  <section v-if="section !== 's' && section !== 'o'" class="space-y-4 border-b border-slate-200 bg-white p-4">
+  <section v-if="section === 'a'" class="space-y-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
     <div>
-      <h3 class="text-sm font-black uppercase tracking-wide text-slate-800">
-        {{ sectionTitle }}
+      <h3 class="text-xs font-black uppercase tracking-wide text-slate-800">
+        Diagnósticos NANDA (opcional)
       </h3>
-      <p class="mt-1 text-xs text-slate-600">{{ sectionDescription }}</p>
+      <p class="mt-0.5 text-xs text-slate-600">Busque y seleccione uno o más diagnósticos de enfermería NANDA si aplica.</p>
     </div>
 
     <div v-if="section === 'a'" class="relative">
@@ -110,146 +110,6 @@
             Quitar
           </button>
         </div>
-
-        <textarea
-          v-if="section === 'a'"
-          :value="plan.comentario || ''"
-          rows="2"
-          maxlength="1000"
-          :disabled="disabled"
-          :aria-label="`Comentario para ${plan.codigoNANDA}: ${plan.diagnostico}`"
-          placeholder="Comentario adicional sobre este diagnóstico (opcional)"
-          class="mt-2 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100"
-          @input="setComentario(plan.idNANDA, ($event.target as HTMLTextAreaElement).value)"
-        ></textarea>
-
-        <div v-if="section === 'p'" class="mt-3 grid gap-4 md:grid-cols-2">
-          <fieldset>
-            <legend class="mb-2 text-xs font-black uppercase text-emerald-800">Resultados NOC esperados</legend>
-            <div v-for="noc in plan.noc || []" :key="noc.id" class="mb-3 rounded-md border border-emerald-100 bg-white p-2">
-              <label class="flex items-start gap-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  :checked="plan.nocIds.includes(noc.id)"
-                  :disabled="disabled"
-                  class="mt-0.5 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-                  @change="toggleNoc(plan.idNANDA, noc.id)"
-                />
-                <span><strong class="mr-1 text-emerald-800">{{ noc.codigo }}</strong>{{ noc.resultado }}</span>
-              </label>
-              <p v-if="noc.escalaLikert" class="ml-6 mt-1 text-[11px] text-slate-500">
-                Referencia del catálogo: {{ noc.escalaLikert }}
-              </p>
-              <input
-                v-if="plan.nocIds.includes(noc.id)"
-                :value="plan.nocMetas?.[noc.id] || ''"
-                type="text"
-                maxlength="250"
-                :disabled="disabled"
-                placeholder="Meta o criterio esperado, si aplica"
-                class="ml-6 mt-2 w-[calc(100%-1.5rem)] rounded border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100"
-                @input="setNocMeta(plan.idNANDA, noc.id, ($event.target as HTMLInputElement).value)"
-              />
-            </div>
-            <p v-if="!plan.noc?.length" class="text-xs text-slate-500">Sin resultados relacionados.</p>
-          </fieldset>
-
-          <fieldset>
-            <legend class="mb-2 text-xs font-black uppercase text-violet-800">Intervenciones NIC planificadas</legend>
-            <label
-              v-for="nic in plan.nic || []"
-              :key="nic.id"
-              class="mb-2 flex items-start gap-2 text-xs text-slate-700"
-            >
-              <input
-                type="checkbox"
-                :checked="plan.nicIds.includes(nic.id)"
-                :disabled="disabled"
-                class="mt-0.5 rounded border-slate-300 text-violet-700 focus:ring-violet-600"
-                @change="toggleNic(plan.idNANDA, nic.id)"
-              />
-              <span><strong class="mr-1 text-violet-800">{{ nic.codigo }}</strong>{{ nic.intervencion }}</span>
-            </label>
-            <p v-if="!plan.nic?.length" class="text-xs text-slate-500">Sin intervenciones relacionadas.</p>
-          </fieldset>
-        </div>
-
-        <fieldset v-if="section === 'i'" class="mt-3">
-          <legend class="mb-2 text-xs font-black uppercase text-violet-800">Intervenciones planificadas</legend>
-          <article
-            v-for="nic in nicPlanificados(plan)"
-            :key="nic.id"
-            class="mb-3 rounded-lg border border-violet-100 bg-violet-50/30 p-2"
-          >
-            <p class="text-xs font-semibold text-slate-800">
-              <strong class="mr-1 text-violet-800">{{ nic.codigo }}</strong>{{ nic.intervencion }}
-            </p>
-            <div
-              class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"
-              role="radiogroup"
-              :aria-label="`Estado de ${nic.codigo}: ${nic.intervencion}`"
-            >
-              <label
-                v-for="opcion in NIC_ESTADOS"
-                :key="opcion.value"
-                class="flex items-center gap-1.5 text-xs text-slate-700"
-              >
-                <input
-                  type="radio"
-                  :name="`nic-estado-${plan.idNANDA}-${nic.id}`"
-                  :value="opcion.value"
-                  :checked="estadoNic(plan, nic.id) === opcion.value"
-                  :disabled="disabled"
-                  class="h-3.5 w-3.5 border-slate-300 text-violet-700 focus:ring-violet-600"
-                  @change="setNicEstado(plan.idNANDA, nic.id, opcion.value)"
-                />
-                {{ opcion.label }}
-              </label>
-            </div>
-            <input
-              v-if="estadoNic(plan, nic.id) === 'no_realizada'"
-              :value="plan.nicNoRealizadas?.[nic.id] || ''"
-              type="text"
-              maxlength="250"
-              :disabled="disabled"
-              placeholder="Motivo por el que no se realizó"
-              :aria-label="`Motivo de no realización de ${nic.codigo}`"
-              class="mt-2 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100"
-              @input="setNicMotivo(plan.idNANDA, nic.id, ($event.target as HTMLInputElement).value)"
-            />
-          </article>
-          <p v-if="!plan.nicIds.length" class="text-xs text-slate-500">
-            Primero seleccione las intervenciones planificadas en P.
-          </p>
-        </fieldset>
-
-        <fieldset v-if="section === 'e'" class="mt-3">
-          <legend class="mb-2 text-xs font-black uppercase text-emerald-800">Evaluación de resultados NOC</legend>
-          <div
-            v-for="noc in plan.noc?.filter(item => plan.nocIds.includes(item.id)) || []"
-            :key="noc.id"
-            class="mb-3 rounded-md border border-emerald-100 bg-white p-2"
-          >
-            <p class="text-xs font-semibold text-slate-800">
-              <strong class="mr-1 text-emerald-800">{{ noc.codigo }}</strong>{{ noc.resultado }}
-            </p>
-            <p v-if="noc.escalaLikert" class="mt-1 text-[11px] text-slate-500">
-              Referencia del catálogo: {{ noc.escalaLikert }}
-            </p>
-            <textarea
-              :value="plan.nocEvaluaciones?.[noc.id] || ''"
-              rows="2"
-              maxlength="500"
-              :disabled="disabled"
-              placeholder="Registrar el resultado observado y la comparación con la meta; use la escala institucional validada."
-              class="mt-2 w-full rounded border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100"
-              @input="setNocEvaluation(plan.idNANDA, noc.id, ($event.target as HTMLTextAreaElement).value)"
-            ></textarea>
-          </div>
-          <p v-if="!plan.nocIds.length" class="text-xs text-slate-500">
-            Primero seleccione resultados NOC esperados en P.
-          </p>
-        </fieldset>
       </article>
     </div>
   </section>

@@ -13,7 +13,6 @@ const scripts = [
     '001-crear-tablas-notas.sql',
     '002-ajustes-notas-enfermeria.sql',
     '004-nota-enfermeria-servicio.sql',
-    'nota-enfermeria-diagnostico-comentario.sql',
     'nota-enfermeria-plan-cuidado.sql',
     'nota-enfermeria-plan-servicio.sql',
 ];

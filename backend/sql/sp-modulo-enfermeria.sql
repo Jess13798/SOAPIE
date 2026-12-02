@@ -15,29 +15,6 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    WITH PlanRows AS (
-        SELECT
-            nocPlan.IdNotaEnfermeria,
-            nocPlan.IdNANDA,
-            nocPlan.IdNOC,
-            nocPlan.Meta AS NOCMeta,
-            nocPlan.ResultadoObservado AS NOCResultadoObservado,
-            CAST(NULL AS INT) AS IdNIC,
-            CAST(NULL AS BIT) AS NICRealizada,
-            CAST(NULL AS NVARCHAR(500)) AS NICMotivo
-        FROM dbo.NotaEnfermeriaPlanNOC AS nocPlan
-        UNION ALL
-        SELECT
-            nicPlan.IdNotaEnfermeria,
-            nicPlan.IdNANDA,
-            CAST(NULL AS INT) AS IdNOC,
-            CAST(NULL AS NVARCHAR(500)) AS NOCMeta,
-            CAST(NULL AS NVARCHAR(500)) AS NOCResultadoObservado,
-            nicPlan.IdNIC,
-            nicPlan.Realizada AS NICRealizada,
-            nicPlan.Motivo AS NICMotivo
-        FROM dbo.NotaEnfermeriaPlanNIC AS nicPlan
-    )
     SELECT
         n.IdNotaEnfermeria,
         n.IdCuenta,
@@ -71,20 +48,8 @@ BEGIN
         vital.Temperatura,
         vital.Saturacion,
         diagnosticoNota.IdNANDA AS PlanIdNANDA,
-        diagnosticoNota.Comentario AS PlanComentarioNANDA,
         nanda.Codigo AS PlanCodigoNANDA,
         nanda.Diagnostico AS PlanDiagnosticoNANDA,
-        noc.IdNOC AS PlanIdNOC,
-        noc.Codigo AS PlanCodigoNOC,
-        noc.Resultado AS PlanResultadoNOC,
-        CAST(NULL AS NVARCHAR(200)) AS PlanEscalaLikertNOC,
-        cuidado.NOCMeta AS PlanMetaNOC,
-        cuidado.NOCResultadoObservado AS PlanEvaluacionNOC,
-        nic.IdNIC AS PlanIdNIC,
-        nic.Codigo AS PlanCodigoNIC,
-        nic.Intervencion AS PlanIntervencionNIC,
-        cuidado.NICRealizada AS PlanNICRealizada,
-        cuidado.NICMotivo AS PlanNICMotivo,
         servicioPlan.IdProducto AS PlanServicioId,
         servicioPlan.CodigoServicio AS PlanServicioCodigo,
         servicioPlan.NombreServicio AS PlanServicioNombre,
@@ -112,13 +77,6 @@ BEGIN
         ON diagnosticoNota.IdNotaEnfermeria = n.IdNotaEnfermeria
     LEFT JOIN dbo.Catalogo_NANDA AS nanda
         ON nanda.IdNANDA = diagnosticoNota.IdNANDA
-    LEFT JOIN PlanRows AS cuidado
-        ON cuidado.IdNotaEnfermeria = diagnosticoNota.IdNotaEnfermeria
-       AND cuidado.IdNANDA = diagnosticoNota.IdNANDA
-    LEFT JOIN dbo.Catalogo_NOC AS noc
-        ON noc.IdNOC = cuidado.IdNOC
-    LEFT JOIN dbo.Catalogo_NIC AS nic
-        ON nic.IdNIC = cuidado.IdNIC
     LEFT JOIN dbo.NotaEnfermeriaPlanServicio AS servicioPlan
         ON servicioPlan.IdNotaEnfermeria = n.IdNotaEnfermeria
     LEFT JOIN dbo.FactOrdenServicio AS ordenServicio
@@ -134,6 +92,37 @@ BEGIN
         ON diagnosticoPlan.IdDiagnostico = diagnosticoAtencionPlan.IdDiagnostico
     WHERE (@IdPaciente IS NULL OR n.IdPaciente = @IdPaciente)
     ORDER BY n.Fecha_Hora_Inicio DESC, n.IdNotaEnfermeria DESC;
+END
+GO
+
+-- 1b. Buscar diagnosticos NANDA activos (solo NANDA, sin NOC ni NIC)
+IF OBJECT_ID(N'dbo.usp_BuscarCatalogoNanda', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.usp_BuscarCatalogoNanda;
+GO
+
+CREATE PROCEDURE dbo.usp_BuscarCatalogoNanda
+    @Buscar NVARCHAR(100) = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (100)
+        n.IdNANDA,
+        n.Codigo AS CodigoNANDA,
+        n.Dominio,
+        n.Clase,
+        n.Diagnostico,
+        n.Definicion
+    FROM dbo.Catalogo_NANDA AS n
+    WHERE n.EsActivo = 1
+      AND (
+            @Buscar = ''
+            OR n.Codigo LIKE '%' + @Buscar + '%'
+            OR n.Diagnostico LIKE '%' + @Buscar + '%'
+            OR n.Dominio LIKE '%' + @Buscar + '%'
+            OR n.Clase LIKE '%' + @Buscar + '%'
+      )
+    ORDER BY n.Codigo;
 END
 GO
 
@@ -341,5 +330,72 @@ BEGIN
     WHERE IdCuenta = @IdCuenta
       AND (@Fecha IS NULL OR Fecha = @Fecha)
     ORDER BY FechaHora ASC, IdKardex ASC;
+END
+GO
+
+-- 6. Obtener ultimo signo vital de una nota
+IF OBJECT_ID(N'dbo.usp_ObtenerUltimoSignoVitalNota', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.usp_ObtenerUltimoSignoVitalNota;
+GO
+
+CREATE PROCEDURE dbo.usp_ObtenerUltimoSignoVitalNota
+    @IdNotaEnfermeria INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (1)
+        Peso,
+        Talla,
+        P_Cefalico,
+        P_Abdominal,
+        Hemoglucotest,
+        Presion_Arterial,
+        Frec_Cardiaca,
+        Frec_Respiratoria,
+        Temperatura,
+        Saturacion
+    FROM dbo.NotaEnfermeriaSignosVitales WITH (UPDLOCK, HOLDLOCK)
+    WHERE IdNotaEnfermeria = @IdNotaEnfermeria
+    ORDER BY Fecha_Hora DESC, IdSignoVital DESC;
+END
+GO
+
+-- 7. Guardar signos vitales de una nota
+IF OBJECT_ID(N'dbo.usp_GuardarSignosVitales', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.usp_GuardarSignosVitales;
+GO
+
+CREATE PROCEDURE dbo.usp_GuardarSignosVitales
+    @idNotaVital INT,
+    @idCuentaVital INT = NULL,
+    @fechaVital DATETIME,
+    @idEmpleadoVital INT = NULL,
+    @peso DECIMAL(5,2) = NULL,
+    @talla DECIMAL(5,2) = NULL,
+    @pCefalico DECIMAL(5,2) = NULL,
+    @pAbdominal DECIMAL(5,2) = NULL,
+    @hemoglucotest DECIMAL(5,2) = NULL,
+    @presionArterial VARCHAR(10) = NULL,
+    @frecuenciaCardiaca INT = NULL,
+    @frecuenciaRespiratoria INT = NULL,
+    @temperatura DECIMAL(4,2) = NULL,
+    @saturacion INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.NotaEnfermeriaSignosVitales (
+        IdNotaEnfermeria, IdCuentaatencion, Fecha_Hora,
+        IdEmpleado, Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
+        Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
+        Temperatura, Saturacion
+    )
+    VALUES (
+        @idNotaVital, @idCuentaVital, @fechaVital,
+        @idEmpleadoVital, @peso, @talla, @pCefalico, @pAbdominal, @hemoglucotest,
+        @presionArterial, @frecuenciaCardiaca, @frecuenciaRespiratoria,
+        @temperatura, @saturacion
+    );
 END
 GO

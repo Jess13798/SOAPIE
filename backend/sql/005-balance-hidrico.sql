@@ -5,6 +5,7 @@ IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'BalanceHidrico')
 BEGIN
     CREATE TABLE dbo.BalanceHidrico (
         IdBalance INT IDENTITY(1,1) PRIMARY KEY,
+        IdNota INT NULL
         IdCuenta INT NULL,
         IdServicio INT NULL,
         Fecha DATE NOT NULL,
@@ -14,7 +15,6 @@ BEGIN
         Cantidad DECIMAL(8,2) NOT NULL,
         IdEmpleado INT NULL,
         FechaHora DATETIME NOT NULL DEFAULT GETDATE(),
-        IdNota INT NULL
     );
 
     CREATE INDEX IX_BalanceHidrico_Cuenta_Fecha
