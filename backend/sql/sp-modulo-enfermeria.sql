@@ -672,6 +672,8 @@ BEGIN
             s.Nombre,
             est.FechaOcupacion AS FechaIngresoServicio,
             est.HoraOcupacion AS HoraIngresoServicio,
+            est.FechaAsignacion,
+            est.IdEstanciaHospitalaria,
             ROW_NUMBER() OVER (
                 PARTITION BY REPLACE(c.Codigo, ' ', '')
                 ORDER BY CASE WHEN c.IdEstadoCama = 1 THEN 2 ELSE 1 END
@@ -703,16 +705,18 @@ BEGIN
             WHERE rn = 1
         ) ed ON ed.IdPaciente = p.IdPaciente
         LEFT JOIN (
-            SELECT IdAtencion, IdServicio, FechaOcupacion, HoraOcupacion
+            SELECT IdAtencion, IdServicio, FechaOcupacion, HoraOcupacion, FechaAsignacion, IdEstanciaHospitalaria
             FROM (
                 SELECT
                     e.IdAtencion,
                     e.IdServicio,
                     e.FechaOcupacion,
                     e.HoraOcupacion,
+                    e.FechaAsignacion,
+                    e.IdEstanciaHospitalaria,
                     ROW_NUMBER() OVER (
                         PARTITION BY e.IdAtencion, e.IdServicio
-                        ORDER BY e.Secuencia DESC
+                        ORDER BY e.Secuencia DESC, e.IdEstanciaHospitalaria DESC
                     ) AS rn
                 FROM AtencionesEstanciaHospitalaria e WITH (NOLOCK)
             ) y

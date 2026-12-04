@@ -37,6 +37,27 @@ export function usePatients() {
    */
 
 
+  function calcularFechaAsignacionTs(pacienteBD: PacienteBD): number | null {
+    const rawAsignacion = pacienteBD.FechaAsignacion
+    if (rawAsignacion) {
+      const parsed = Date.parse(String(rawAsignacion))
+      if (!Number.isNaN(parsed)) return parsed
+    }
+
+    const rawFecha = pacienteBD.FechaIngresoServicio
+    if (!rawFecha) return null
+    const d = new Date(rawFecha)
+    if (Number.isNaN(d.getTime())) return null
+
+    const rawHora = (pacienteBD.HoraIngresoServicio || '').toString().trim()
+    const match = rawHora.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/)
+    const hh = match ? Number(match[1]) : d.getUTCHours()
+    const mm = match ? Number(match[2]) : d.getUTCMinutes()
+    const ss = match && match[3] ? Number(match[3]) : d.getUTCSeconds()
+
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hh, mm, ss, 0)
+  }
+
   function convertirPacienteBD(pacienteBD: PacienteBD): Patient {
     const pacienteId = pacienteBD.IdPaciente ? String(pacienteBD.IdPaciente) : (pacienteBD.IdCuentaAtencion || '')
     const edadNum = Number(pacienteBD.Edad)
@@ -82,6 +103,8 @@ export function usePatients() {
         const hhmm = rawHora ? rawHora.slice(0, 5) : ''
         return hhmm ? `${dd}/${mm}/${yyyy} ${hhmm}` : `${dd}/${mm}/${yyyy}`
       })(),
+      fechaAsignacionTs: calcularFechaAsignacionTs(pacienteBD),
+      idEstancia: pacienteBD.IdEstanciaHospitalaria != null ? Number(pacienteBD.IdEstanciaHospitalaria) : null,
       estado: 'estable',
     }
   }

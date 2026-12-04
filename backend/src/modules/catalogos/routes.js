@@ -5,6 +5,7 @@
 const express = require('express');
 const catalogosModule = require('./index');
 
+const cuentasAtencionRepository = require('../facturacion/repositories/facturacionCuentasAtencionRepository');
 const router = express.Router();
 
 router.get('/catalogos/nanda-noc-nic', async (req, res) => {
@@ -49,6 +50,14 @@ router.get('/catalogos/servicios', async (req, res) => {
     if (req.query.idTipoFinanciamiento) opciones.idTipoFinanciamiento = parseInt(req.query.idTipoFinanciamiento, 10);
 
     try {
+        if (!opciones.idTipoFinanciamiento && req.query.idCuentaAtencion) {
+            const fin = await cuentasAtencionRepository.obtenerFinanciamientoCuenta(
+                parseInt(req.query.idCuentaAtencion, 10),
+            );
+            if (fin?.idTipoFinanciamiento) {
+                opciones.idTipoFinanciamiento = fin.idTipoFinanciamiento;
+            }
+        }
         const datos = Object.keys(opciones).length > 0
             ? await catalogosModule.buscarServicios(buscar, opciones)
             : await catalogosModule.buscarServicios(buscar);
@@ -70,8 +79,8 @@ router.get('/catalogos/servicios', async (req, res) => {
 
 router.get('/catalogos/servicios/:idProducto/financiamiento', async (req, res) => {
     const idProducto = parseInt(req.params.idProducto, 10);
-    const idTipoFinanciamiento = req.query.idTipoFinanciamiento 
-        ? parseInt(req.query.idTipoFinanciamiento, 10) 
+    const idTipoFinanciamiento = req.query.idTipoFinanciamiento
+        ? parseInt(req.query.idTipoFinanciamiento, 10)
         : 2;
 
     if (isNaN(idProducto) || isNaN(idTipoFinanciamiento)) {

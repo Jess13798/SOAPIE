@@ -37,8 +37,12 @@ async function buscarServicios(buscar, arg2 = 716, arg3 = 2) {
         ]);
 
         const filas = result.recordset || [];
-        if (filas.length > 0) {
-            return filas.map((fila) => ({
+        const vistos = new Set();
+        const resultados = [];
+        for (const fila of filas) {
+            if (vistos.has(fila.IdProducto)) continue;
+            vistos.add(fila.IdProducto);
+            resultados.push({
                 id: fila.IdProducto,
                 codigo: fila.Codigo,
                 nombre: fila.Nombre || fila.NombreProducto,
@@ -46,48 +50,13 @@ async function buscarServicios(buscar, arg2 = 716, arg3 = 2) {
                 activo: fila.Activo,
                 idPuntoCarga: fila.idPuntoCarga,
                 seUsaSinPrecio: fila.SeUsaSinPrecio,
-            }));
+            });
         }
+        return resultados;
     } catch (errSp) {
         console.warn('Advertencia al consultar FactCatalogoServiciosHospFiltraPorPuntoCargaTipoFinanciamiento:', errSp.message);
+        return [];
     }
-
-    // Respaldo oficial (conforme a punto 2.3 de cpt-recorrido-bd.md):
-    // Búsqueda general en FactCatalogoServicios para no bloquear al usuario si el procedimiento no está asignado a ese punto
-    const queryRespaldo = `
-        SELECT TOP 20
-            fcs.IdProducto,
-            fcs.Codigo,
-            fcs.Nombre,
-            fcsh.PrecioUnitario,
-            COALESCE(fcsh.Activo, 1) AS Activo,
-            @idPuntoCarga AS idPuntoCarga,
-            fcsh.SeUsaSinPrecio
-        FROM dbo.FactCatalogoServicios AS fcs
-        LEFT JOIN dbo.FactCatalogoServiciosHosp AS fcsh
-            ON fcsh.IdProducto = fcs.IdProducto
-           AND fcsh.IdTipoFinanciamiento = @idTipoFinanciamiento
-        WHERE fcs.idEstado = 1
-          AND (fcs.Codigo = @texto OR fcs.Nombre LIKE '%' + @texto + '%' OR fcs.Codigo LIKE '%' + @texto + '%')
-        ORDER BY fcs.Nombre ASC;
-    `;
-
-    const { query } = require('../../../../dbHelper');
-    const resRespaldo = await query(queryRespaldo, [
-        { name: 'texto', type: sql.VarChar, value: texto },
-        { name: 'idPuntoCarga', type: sql.Int, value: idPuntoCarga },
-        { name: 'idTipoFinanciamiento', type: sql.Int, value: idTipoFinanciamiento },
-    ]);
-
-    return (resRespaldo.recordset || []).map((fila) => ({
-        id: fila.IdProducto,
-        codigo: fila.Codigo,
-        nombre: fila.Nombre,
-        precioUnitario: fila.PrecioUnitario,
-        activo: fila.Activo,
-        idPuntoCarga: fila.idPuntoCarga,
-        seUsaSinPrecio: fila.SeUsaSinPrecio,
-    }));
 }
 
 /**

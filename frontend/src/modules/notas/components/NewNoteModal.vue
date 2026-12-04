@@ -175,8 +175,8 @@
         </div>
       </div>
 
-      <!-- Form Container (scrollable) -->
-      <div class="min-h-0 flex-1 overflow-y-auto px-2.5 sm:px-4 pt-2 pb-2 custom-scrollbar bg-sky-50/80">
+      <!-- Form Container (el scroll vive dentro de NewNoteForm para que el pie no tape los cuadros) -->
+      <div class="min-h-0 flex-1 flex flex-col overflow-hidden bg-sky-50/80">
         <NewNoteForm
           ref="formRef"
           :pacientes="[patient]"

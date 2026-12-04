@@ -444,7 +444,13 @@ onBeforeUnmount(() => {
 const filteredPatients = computed(() => {
   const list = props.pacientes.filter(p => p.numCuenta)
   if (sortMode.value === 'recientes') {
-    return [...list].sort((a, b) => (Number(b.numCuenta) || 0) - (Number(a.numCuenta) || 0))
+    return [...list].sort((a, b) => {
+      const tsDiff = (b.fechaAsignacionTs || 0) - (a.fechaAsignacionTs || 0)
+      if (tsDiff !== 0) return tsDiff
+      const estDiff = (b.idEstancia || 0) - (a.idEstancia || 0)
+      if (estDiff !== 0) return estDiff
+      return (Number(b.numCuenta) || 0) - (Number(a.numCuenta) || 0)
+    })
   }
   if (sortMode.value === 'az') {
     return [...list].sort((a, b) => (a.apellido || '').localeCompare(b.apellido || '', 'es'))

@@ -135,32 +135,94 @@ function setCardRef(id: SectionId, el: HTMLElement | null) {
   cardRefs[id] = el
 }
 
-function autoResizeTextarea(el: HTMLTextAreaElement | null | undefined) {
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let parent = el?.parentElement ?? null
+  while (parent) {
+    const style = window.getComputedStyle(parent)
+    const overflowY = style.overflowY
+    if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+      return parent
+    }
+    parent = parent.parentElement
+  }
+  return null
+}
+
+function autoResizeTextarea(el: HTMLTextAreaElement | null | undefined, { keepCaretVisible = false } = {}) {
   if (!el) return
+  const scrollContainer = findScrollContainer(el)
+  const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : null
+  const prevHeightPx = el.offsetHeight
+
   el.style.height = 'auto'
-  el.style.height = `${Math.max(el.scrollHeight, 96)}px`
+  const nextHeightNum = Math.max(el.scrollHeight, 96)
+  el.style.height = `${nextHeightNum}px`
+
+  if (scrollContainer && prevScrollTop !== null && scrollContainer.scrollTop !== prevScrollTop) {
+    scrollContainer.scrollTop = prevScrollTop
+  }
+
+  // Si el usuario está escribiendo al final del cuadro y éste creció por debajo
+  // del borde visible del contenedor, desplaza solo lo justo para mostrar la nueva línea.
+  if (
+    keepCaretVisible &&
+    scrollContainer &&
+    nextHeightNum > prevHeightPx &&
+    document.activeElement === el &&
+    el.selectionEnd === el.value.length
+  ) {
+    const elRect = el.getBoundingClientRect()
+    const containerRect = scrollContainer.getBoundingClientRect()
+    if (elRect.bottom > containerRect.bottom) {
+      scrollContainer.scrollTop += (elRect.bottom - containerRect.bottom) + 12
+    }
+  }
 }
 
 function setTextareaRef(id: SectionId, el: HTMLTextAreaElement | null) {
+  const prev = textareaRefs[id]
   textareaRefs[id] = el
-  if (el) autoResizeTextarea(el)
+  if (el && el !== prev) {
+    autoResizeTextarea(el)
+  }
 }
 
 function onTextareaInput(id: SectionId) {
-  autoResizeTextarea(textareaRefs[id])
+  autoResizeTextarea(textareaRefs[id], { keepCaretVisible: true })
 }
 
 function resizeAllTextareas() {
   nextTick(() => {
+    const firstEl = Object.values(textareaRefs).find((el): el is HTMLTextAreaElement => Boolean(el))
+    const scrollContainer = findScrollContainer(firstEl ?? null)
+    const prevScrollTop = scrollContainer ? scrollContainer.scrollTop : null
+
     for (const id of Object.keys(textareaRefs) as SectionId[]) {
-      autoResizeTextarea(textareaRefs[id])
+      const el = textareaRefs[id]
+      if (!el) continue
+      el.style.height = 'auto'
+      el.style.height = `${Math.max(el.scrollHeight, 96)}px`
+    }
+
+    if (scrollContainer && prevScrollTop !== null && scrollContainer.scrollTop !== prevScrollTop) {
+      scrollContainer.scrollTop = prevScrollTop
     }
   })
 }
 
+const sectionIds: SectionId[] = ['s', 'o', 'a', 'p', 'i', 'e']
+
 watch(
-  () => [props.form.s, props.form.o, props.form.a, props.form.p, props.form.i, props.form.e],
-  () => resizeAllTextareas(),
+  () => sectionIds.map((id) => props.form[id]),
+  (nextVals, prevVals) => {
+    nextTick(() => {
+      sectionIds.forEach((id, index) => {
+        if (!prevVals || nextVals[index] !== prevVals[index]) {
+          autoResizeTextarea(textareaRefs[id])
+        }
+      })
+    })
+  },
 )
 
 function selectTab(id: SectionId) {

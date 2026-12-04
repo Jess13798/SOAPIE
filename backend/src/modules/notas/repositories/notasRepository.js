@@ -324,26 +324,17 @@ async function actualizarServicioCptExistente(transaction, idOrden, idProducto, 
 
     const precio = Number(despacho.Precio) || 0;
     const updateRequest = transaction.request();
-    updateRequest.input('idOrdenCptUpdate', sql.Int, idOrden);
-    updateRequest.input('idProductoCptUpdate', sql.Int, idProducto);
-    updateRequest.input('cantidadCptUpdate', sql.Int, cantidad);
-    updateRequest.input('totalCptUpdate', sql.Money, precio * cantidad);
-    updateRequest.input('diagnosticoCptUpdate', sql.Int, idDiagnostico);
-    const updateResult = await updateRequest.query(`
-        UPDATE dbo.FacturacionServicioDespacho
-        SET Cantidad = @cantidadCptUpdate,
-            Total = @totalCptUpdate,
-            idDiagnostico = @diagnosticoCptUpdate
-        WHERE idOrden = @idOrdenCptUpdate
-          AND IdProducto = @idProductoCptUpdate;
-        SELECT @@ROWCOUNT AS FilasActualizadas;
-        `);
-    if (updateResult.recordset?.[0]?.FilasActualizadas !== 1) {
-        throw createRepositoryError(
-            'CPT_ORDER_UPDATE_FAILED',
-            `No se pudo actualizar el despacho del CPT ${idProducto}.`,
-        );
-    }
+    updateRequest.input('idOrden', sql.Int, idOrden);
+    updateRequest.input('IdProducto', sql.Int, idProducto);
+    updateRequest.input('Cantidad', sql.Int, cantidad);
+    updateRequest.input('Precio', sql.Money, precio);
+    updateRequest.input('Total', sql.Money, precio * cantidad);
+    updateRequest.input('grupoHIS', sql.Int, 0);
+    updateRequest.input('subGrupoHIS', sql.Int, 0);
+    updateRequest.input('IdUsuarioAuditoria', sql.Int, metadata.idEmpleado || 1);
+    updateRequest.input('idReceta', sql.Int, metadata.idReceta ?? null);
+    updateRequest.input('idDiagnostico', sql.Int, idDiagnostico);
+    await updateRequest.execute('dbo.FacturacionServicioDespachoModificar');
 
     if (cantidadCambio && estado !== 4) {
         await actualizarConsumosCpt(
@@ -352,294 +343,279 @@ async function actualizarServicioCptExistente(transaction, idOrden, idProducto, 
             precio * (cantidad - cantidadAnterior),
         );
     }
-    await registrarAuditoria({
-        idEmpleado: metadata.idEmpleado,
-        accion: 'M',
-        idRegistro: idOrden,
-        tabla: 'FacturacionServicioDespacho',
-        idListItem: 0,
-        observaciones: `CPT ${idProducto} modificado desde nota SOAPIE`,
-        throwOnError: true,
-    }, transaction);
 }
 
 async function insertarServicioPlanificado(transaction, idNota, servicio, metadata = {}, servicioPrevio = null, financiamiento = null) {
-    const idProducto = typeof servicio === 'object' && servicio !== null ? Number(servicio.id) : Number(servicio);
-    const cantidad = typeof servicio === 'object' && servicio !== null ? (Number(servicio.cantidad) || 1) : 1;
-    const idAtencionDiagnosticoParam = typeof servicio === 'object' && servicio !== null ? servicio.idAtencionDiagnostico : null;
+        const idProducto = typeof servicio === 'object' && servicio !== null ? Number(servicio.id) : Number(servicio);
+        const cantidad = typeof servicio === 'object' && servicio !== null ? (Number(servicio.cantidad) || 1) : 1;
+        const idAtencionDiagnosticoParam = typeof servicio === 'object' && servicio !== null ? servicio.idAtencionDiagnostico : null;
 
-    if (!metadata.idCuenta) {
-        throw createRepositoryError(
-            'CPT_ACCOUNT_REQUIRED',
-            `No se puede registrar el CPT ${idProducto} en SISGalen porque la nota no tiene una cuenta de atención.`,
-        );
-    }
-
-    const idDiagnosticoSolicitado = idAtencionDiagnosticoParam
-        ?? servicioPrevio?.idAtencionDiagnostico
-        ?? null;
-    const diagnostico = await obtenerDiagnosticoAtencion(
-        transaction,
-        metadata.idCuenta,
-        idDiagnosticoSolicitado,
-    );
-    if (!diagnostico) {
-        throw createRepositoryError(
-            idDiagnosticoSolicitado ? 'CPT_DIAGNOSIS_INVALID' : 'CPT_DIAGNOSIS_REQUIRED',
-            idDiagnosticoSolicitado
-                ? `El diagnóstico seleccionado para el CPT ${idProducto} no pertenece a la cuenta de atención.`
-                : `La cuenta de atención no tiene diagnósticos para asociar al CPT ${idProducto}.`,
-        );
-    }
-
-    let idOrdenAsignado = servicioPrevio?.idOrden || null;
-    if (idOrdenAsignado) {
-        await actualizarServicioCptExistente(
-            transaction,
-            idOrdenAsignado,
-            idProducto,
-            cantidad,
-            Number(diagnostico.IdDiagnostico),
-            metadata,
-        );
-    } else {
-        const idTipoFinanciamiento = Number(financiamiento?.idTipoFinanciamiento)
-            || ID_TIPO_FINANCIAMIENTO_FALLBACK;
-        const idFuenteFinanciamiento = financiamiento?.idFuenteFinanciamiento ?? null;
-        const generaPago = Number(financiamiento?.generaPago) === 1;
-
-        const precioRequest = transaction.request();
-        precioRequest.input('idProductoDespacho', sql.Int, idProducto);
-        precioRequest.input('idTipoFinanciamientoDespacho', sql.Int, idTipoFinanciamiento);
-        const precioResult = await precioRequest.query(`
-            SELECT PrecioUnitario, SeUsaSinPrecio
-            FROM dbo.FactCatalogoServiciosHosp
-            WHERE IdProducto = @idProductoDespacho
-              AND IdTipoFinanciamiento = @idTipoFinanciamientoDespacho
-              AND Activo = 1;
-        `);
-        const filaPrecio = precioResult.recordset?.[0] || null;
-        const precio = Number(filaPrecio?.PrecioUnitario) || 0;
-        const usaSinPrecio = Boolean(filaPrecio?.SeUsaSinPrecio);
-        const precioValido = Boolean(filaPrecio) && (precio > 0 || usaSinPrecio);
-
-        if (!precioValido) {
+        if (!metadata.idCuenta) {
             throw createRepositoryError(
-                'CPT_PRICE_UNAVAILABLE',
-                `No se puede registrar el CPT ${idProducto} en GalenHos: no tiene precio activo ni está marcado SeUsaSinPrecio para el financiamiento ${idTipoFinanciamiento}.`,
+                'CPT_ACCOUNT_REQUIRED',
+                `No se puede registrar el CPT ${idProducto} en SISGalen porque la nota no tiene una cuenta de atención.`,
             );
-        } else {
-            // 1. Crea la cabecera de la orden en GalenHos (dbo.FactOrdenServicioAgregar1)
-            //    usando la fecha/hora del servidor SQL y el punto de carga 1 (Consumo en el Servicio).
-            const fechaHoraServidor = await obtenerFechaHoraServidorCpt(transaction);
-            const galenRequest = transaction.request();
-            galenRequest.output('IdOrden', sql.Int);
-            galenRequest.input('IdPuntoCarga', sql.Int, ID_PUNTO_CARGA_CPT);
-            galenRequest.input('IdPaciente', sql.Int, metadata.idPaciente);
-            galenRequest.input('IdCuentaAtencion', sql.Int, metadata.idCuenta);
-            galenRequest.input('IdServicioPaciente', sql.Int, metadata.idServicio || null);
-            galenRequest.input('idTipoFinanciamiento', sql.Int, idTipoFinanciamiento);
-            galenRequest.input('idFuenteFinanciamiento', sql.Int, idFuenteFinanciamiento);
-            galenRequest.input('FechaCreacion', sql.DateTime, fechaHoraServidor);
-            galenRequest.input('IdUsuario', sql.Int, metadata.idEmpleado || 1);
-            galenRequest.input('FechaDespacho', sql.DateTime, fechaHoraServidor);
-            galenRequest.input('IdUsuarioDespacho', sql.Int, metadata.idEmpleado || 1);
-            galenRequest.input('IdEstadoFacturacion', sql.Int, 1);
-            galenRequest.input('FechaHoraRealizaCpt', sql.DateTime, fechaHoraServidor);
-            galenRequest.input('IdUsuarioAuditoria', sql.Int, metadata.idEmpleado || 1);
+        }
 
-            const spResult = await galenRequest.execute('dbo.FactOrdenServicioAgregar1');
-            const idOrden = spResult.output?.IdOrden;
+        const idDiagnosticoSolicitado = idAtencionDiagnosticoParam
+            ?? servicioPrevio?.idAtencionDiagnostico
+            ?? null;
+        const diagnostico = await obtenerDiagnosticoAtencion(
+            transaction,
+            metadata.idCuenta,
+            idDiagnosticoSolicitado,
+        );
+        if (!diagnostico) {
+            throw createRepositoryError(
+                idDiagnosticoSolicitado ? 'CPT_DIAGNOSIS_INVALID' : 'CPT_DIAGNOSIS_REQUIRED',
+                idDiagnosticoSolicitado
+                    ? `El diagnóstico seleccionado para el CPT ${idProducto} no pertenece a la cuenta de atención.`
+                    : `La cuenta de atención no tiene diagnósticos para asociar al CPT ${idProducto}.`,
+            );
+        }
 
-            if (!Number.isInteger(Number(idOrden)) || Number(idOrden) < 1) {
-                throw createRepositoryError(
-                    'CPT_ORDER_CREATION_FAILED',
-                    `GalenHos no devolvió un IdOrden al registrar el CPT ${idProducto}.`,
-                );
-            }
-
-            idOrdenAsignado = Number(idOrden);
-
-            // Despacho oficial del CPT mediante el procedimiento de SIGH
-            await facturacionRepository.agregarServicioDespacho({
-                idOrden: idOrdenAsignado,
+        let idOrdenAsignado = servicioPrevio?.idOrden || null;
+        if (idOrdenAsignado) {
+            await actualizarServicioCptExistente(
+                transaction,
+                idOrdenAsignado,
                 idProducto,
                 cantidad,
-                precio,
-                total: precio * cantidad,
-                labConfHIS: '',
-                grupoHIS: 0,
-                subGrupoHIS: 0,
-                idUsuarioAuditoria: metadata.idEmpleado || 1,
-                idReceta: metadata.idReceta ?? null,
-                idDiagnostico: Number(diagnostico.IdDiagnostico),
-            }, transaction);
+                Number(diagnostico.IdDiagnostico),
+                metadata,
+            );
+        } else {
+            const idTipoFinanciamiento = Number(financiamiento?.idTipoFinanciamiento)
+                || ID_TIPO_FINANCIAMIENTO_FALLBACK;
+            const idFuenteFinanciamiento = financiamiento?.idFuenteFinanciamiento ?? null;
+            const generaPago = Number(financiamiento?.generaPago) === 1;
 
-            if (generaPago) {
-                // Particular
-                const idOrdenPago = await facturacionPagosRepository.agregarOrdenServicioPago({
-                    idComprobantePago: null,
-                    idOrden: idOrdenAsignado,
-                    fechaCreacion: fechaHoraServidor,
-                    idUsuario: metadata.idEmpleado || 1,
-                    idEstadoFacturacion: 1,
-                    importeExonerado: 0,
-                    idUsuarioExonera: null,
-                    idUsuarioAuditoria: metadata.idEmpleado || 1,
-                }, transaction);
+            const precioRequest = transaction.request();
+            precioRequest.input('idProducto', sql.Int, idProducto);
+            precioRequest.input('IdTipoFinanciamiento', sql.Int, idTipoFinanciamiento);
+            const precioResult = await precioRequest.execute('dbo.FactCatalogoServiciosXidTipoFinanciamiento');
+            const filaPrecio = (precioResult.recordset || []).find(fila => Boolean(fila.Activo)) || null;
+            const precio = Number(filaPrecio?.PrecioUnitario) || 0;
+            const usaSinPrecio = Boolean(filaPrecio?.SeUsaSinPrecio);
+            const precioValido = Boolean(filaPrecio) && (precio > 0 || usaSinPrecio);
 
-                if (!Number.isInteger(Number(idOrdenPago)) || Number(idOrdenPago) < 1) {
+            if (!precioValido) {
+                throw createRepositoryError(
+                    'CPT_PRICE_UNAVAILABLE',
+                    `No se puede registrar el CPT ${idProducto} en GalenHos: no tiene precio activo ni está marcado SeUsaSinPrecio para el financiamiento ${idTipoFinanciamiento}.`,
+                );
+            } else {
+                // 1. Crea la cabecera de la orden en GalenHos (dbo.FactOrdenServicioAgregar1)
+                //    usando la fecha/hora del servidor SQL y el punto de carga 1 (Consumo en el Servicio).
+                const fechaHoraServidor = await obtenerFechaHoraServidorCpt(transaction);
+                const galenRequest = transaction.request();
+                galenRequest.output('IdOrden', sql.Int);
+                galenRequest.input('IdPuntoCarga', sql.Int, ID_PUNTO_CARGA_CPT);
+                galenRequest.input('IdPaciente', sql.Int, metadata.idPaciente);
+                galenRequest.input('IdCuentaAtencion', sql.Int, metadata.idCuenta);
+                galenRequest.input('IdServicioPaciente', sql.Int, metadata.idServicio || null);
+                galenRequest.input('idTipoFinanciamiento', sql.Int, idTipoFinanciamiento);
+                galenRequest.input('idFuenteFinanciamiento', sql.Int, idFuenteFinanciamiento);
+                galenRequest.input('FechaCreacion', sql.DateTime, fechaHoraServidor);
+                galenRequest.input('IdUsuario', sql.Int, metadata.idEmpleado || 1);
+                galenRequest.input('FechaDespacho', sql.DateTime, fechaHoraServidor);
+                galenRequest.input('IdUsuarioDespacho', sql.Int, metadata.idEmpleado || 1);
+                galenRequest.input('IdEstadoFacturacion', sql.Int, 1);
+                galenRequest.input('FechaHoraRealizaCpt', sql.DateTime, fechaHoraServidor);
+                galenRequest.input('IdUsuarioAuditoria', sql.Int, metadata.idEmpleado || 1);
+
+                const spResult = await galenRequest.execute('dbo.FactOrdenServicioAgregar1');
+                const idOrden = spResult.output?.IdOrden;
+
+                if (!Number.isInteger(Number(idOrden)) || Number(idOrden) < 1) {
                     throw createRepositoryError(
-                        'CPT_PAYMENT_ORDER_CREATION_FAILED',
-                        `GalenHos no devolvió un IdOrdenPago al registrar el CPT particular ${idProducto}.`,
+                        'CPT_ORDER_CREATION_FAILED',
+                        `GalenHos no devolvió un IdOrden al registrar el CPT ${idProducto}.`,
                     );
                 }
-                await facturacionPagosRepository.agregarServicioPago({
-                    idOrdenPago,
+
+                idOrdenAsignado = Number(idOrden);
+
+                // Despacho oficial del CPT mediante el procedimiento de SIGH
+                await facturacionRepository.agregarServicioDespacho({
+                    idOrden: idOrdenAsignado,
                     idProducto,
                     cantidad,
                     precio,
                     total: precio * cantidad,
+                    labConfHIS: '',
+                    grupoHIS: 0,
+                    subGrupoHIS: 0,
                     idUsuarioAuditoria: metadata.idEmpleado || 1,
+                    idReceta: metadata.idReceta ?? null,
+                    idDiagnostico: Number(diagnostico.IdDiagnostico),
                 }, transaction);
-            } else {
-                // SIS, Estrategia, Convenios
-                await facturacionFinanciamientosRepository.agregarServicioFinanciamiento({
-                    idOrden: idOrdenAsignado,
-                    idProducto,
-                    idTipoFinanciamiento,
-                    idFuenteFinanciamiento,
-                    cantidadFinanciada: cantidad,
-                    precioFinanciado: precio,
-                    totalFinanciado: precio * cantidad,
-                    fechaAutoriza: fechaHoraServidor,
-                    idUsuarioAutoriza: metadata.idEmpleado || 1,
-                    idUsuarioAuditoria: metadata.idEmpleado || 1,
+
+                if (generaPago) {
+                    // Particular
+                    const idOrdenPago = await facturacionPagosRepository.agregarOrdenServicioPago({
+                        idComprobantePago: null,
+                        idOrden: idOrdenAsignado,
+                        fechaCreacion: fechaHoraServidor,
+                        idUsuario: metadata.idEmpleado || 1,
+                        idEstadoFacturacion: 1,
+                        importeExonerado: 0,
+                        idUsuarioExonera: null,
+                        idUsuarioAuditoria: metadata.idEmpleado || 1,
+                    }, transaction);
+
+                    if (!Number.isInteger(Number(idOrdenPago)) || Number(idOrdenPago) < 1) {
+                        throw createRepositoryError(
+                            'CPT_PAYMENT_ORDER_CREATION_FAILED',
+                            `GalenHos no devolvió un IdOrdenPago al registrar el CPT particular ${idProducto}.`,
+                        );
+                    }
+                    await facturacionPagosRepository.agregarServicioPago({
+                        idOrdenPago,
+                        idProducto,
+                        cantidad,
+                        precio,
+                        total: precio * cantidad,
+                        idUsuarioAuditoria: metadata.idEmpleado || 1,
+                    }, transaction);
+                } else {
+                    // SIS, Estrategia, Convenios
+                    await facturacionFinanciamientosRepository.agregarServicioFinanciamiento({
+                        idOrden: idOrdenAsignado,
+                        idProducto,
+                        idTipoFinanciamiento,
+                        idFuenteFinanciamiento,
+                        cantidadFinanciada: cantidad,
+                        precioFinanciado: precio,
+                        totalFinanciado: precio * cantidad,
+                        fechaAutoriza: fechaHoraServidor,
+                        idUsuarioAutoriza: metadata.idEmpleado || 1,
+                        idUsuarioAuditoria: metadata.idEmpleado || 1,
+                    }, transaction);
+                }
+
+                // Auditoría oficial de GalenHos
+                await registrarAuditoria({
+                    idEmpleado: metadata.idEmpleado,
+                    accion: 'A',
+                    idRegistro: idOrdenAsignado,
+                    tabla: 'FactOrdenServicio',
+                    idListItem: 0,
+                    observaciones: `CPT ${idProducto} generado desde nota enfermeria`,
+                    throwOnError: true,
                 }, transaction);
-            }
 
-            // Auditoría oficial de GalenHos
-            await registrarAuditoria({
-                idEmpleado: metadata.idEmpleado,
-                accion: 'A',
-                idRegistro: idOrdenAsignado,
-                tabla: 'FactOrdenServicio',
-                idListItem: 0,
-                observaciones: `CPT ${idProducto} generado desde nota enfermeria`,
-                throwOnError: true,
-            }, transaction);
-
-            // Actualizar saldos por punto de carga (1 = Consumo en el Servicio)
-            if (precio > 0) {
-                await actualizarConsumosCpt(
-                    transaction,
-                    metadata.idCuenta,
-                    precio * cantidad,
-                );
-            }
-        }
-    }
-
-    const request = transaction.request();
-    request.input('IdNotaEnfermeria', sql.Int, idNota);
-    request.input('IdProducto', sql.Int, idProducto);
-    request.input('IdOrden', sql.Int, idOrdenAsignado || null);
-    request.input('Cantidad', sql.Int, servicio.cantidad);
-    request.input('CodigoCIE10', sql.VarChar(10), diagnostico.CodigoCIE10);
-    const result = await request.execute('dbo.usp_InsertarPlanServicioNota');
-
-    if (result.recordset[0].FilasInsertadas !== 1) {
-        throw createRepositoryError(
-            'PLAN_SERVICE_INVALID',
-            'Uno de los servicios seleccionados no existe o ya no está activo en el catálogo.',
-        );
-    }
-}
-
-/**
- * Implementa la operación "getAllNotas".
- * Mantiene aislada la responsabilidad principavl de este archivo.
- */
-
-
-async function getAllNotas() {
-    return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
-        { name: 'IdPaciente', type: sql.Int, value: null },
-    ]);
-}
-
-/**
- * Implementa la operación "getNotasPorPaciente".
- * Mantiene aislada la responsabilidad principal de este archivo.
- */
-
-async function getNotasPorPaciente(idPaciente) {
-    return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
-        { name: 'IdPaciente', type: sql.Int, value: idPaciente },
-    ]);
-}
-
-/**
- * Implementa la operación "getHistorialVitals".
- * Mantiene aislada la responsabilidad principal de este archivo.
- */
-
-async function getHistorialVitals(idNota, limit = 10, offset = 0) {
-    return signosVitalesRepository.getHistorialVitals(idNota, limit, offset);
-}
-
-/**
- * Implementa la operación "getHistorialVitalsPorAtencion".
- * Mantiene aislada la responsabilidad principal de este archivo.
- */
-
-async function getHistorialVitalsPorAtencion(idCuenta, limit = 10, offset = 0) {
-    return signosVitalesRepository.getHistorialVitalsPorAtencion(idCuenta, limit, offset);
-}
-
-async function deleteNotaById(idNota, idEmpleado = 1) {
-    const pool = await dbHelper.getPool();
-    const transaction = new sql.Transaction(pool);
-    await transaction.begin();
-
-    try {
-        // Anular en GalenHos todos los CPTs asociados a esta nota antes de eliminarlos
-        const ordenesRequest = transaction.request();
-        ordenesRequest.input('IdNotaEnfermeria', sql.Int, idNota);
-        let ordenesResult;
-        try {
-            ordenesResult = await ordenesRequest.execute('dbo.usp_ObtenerPlanServiciosNota');
-        } catch {
-            // Tabla no presente en versiones previas de BD
-        }
-
-        for (const row of (ordenesResult?.recordset || [])) {
-            if (row.IdOrden) {
-                await facturacionAnulacionRepository.anularOrdenServicio({
-                    idOrden: Number(row.IdOrden),
-                    idEmpleado: idEmpleado || 1,
-                    observaciones: `Eliminación total de nota SOAPIE ${idNota}`,
-                }, transaction);
+                // Actualizar saldos por punto de carga (1 = Consumo en el Servicio)
+                if (precio > 0) {
+                    await actualizarConsumosCpt(
+                        transaction,
+                        metadata.idCuenta,
+                        precio * cantidad,
+                    );
+                }
             }
         }
 
         const request = transaction.request();
         request.input('IdNotaEnfermeria', sql.Int, idNota);
-        await request.execute('dbo.usp_EliminarNotaEnfermeria');
-        await transaction.commit();
-    } catch (error) {
-        await transaction.rollback();
-        throw error;
-    }
-}
+        request.input('IdProducto', sql.Int, idProducto);
+        request.input('IdOrden', sql.Int, idOrdenAsignado || null);
+        request.input('Cantidad', sql.Int, servicio.cantidad);
+        request.input('CodigoCIE10', sql.VarChar(10), diagnostico.CodigoCIE10);
+        const result = await request.execute('dbo.usp_InsertarPlanServicioNota');
 
-module.exports = {
-    guardarNotaCompleta,
-    getNotasPorPaciente,
-    getAllNotas,
-    getHistorialVitals,
-    getHistorialVitalsPorAtencion,
-    deleteNotaById,
-    CARE_PLAN_RELATION_INVALID,
-    NOTA_NOT_FOUND,
-};
+        if (result.recordset[0].FilasInsertadas !== 1) {
+            throw createRepositoryError(
+                'PLAN_SERVICE_INVALID',
+                'Uno de los servicios seleccionados no existe o ya no está activo en el catálogo.',
+            );
+        }
+    }
+
+    /**
+     * Implementa la operación "getAllNotas".
+     * Mantiene aislada la responsabilidad principavl de este archivo.
+     */
+
+
+    async function getAllNotas() {
+        return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
+            { name: 'IdPaciente', type: sql.Int, value: null },
+        ]);
+    }
+
+    /**
+     * Implementa la operación "getNotasPorPaciente".
+     * Mantiene aislada la responsabilidad principal de este archivo.
+     */
+
+    async function getNotasPorPaciente(idPaciente) {
+        return dbHelper.executeProcedure('dbo.usp_ObtenerNotasEnfermeria', [
+            { name: 'IdPaciente', type: sql.Int, value: idPaciente },
+        ]);
+    }
+
+    /**
+     * Implementa la operación "getHistorialVitals".
+     * Mantiene aislada la responsabilidad principal de este archivo.
+     */
+
+    async function getHistorialVitals(idNota, limit = 10, offset = 0) {
+        return signosVitalesRepository.getHistorialVitals(idNota, limit, offset);
+    }
+
+    /**
+     * Implementa la operación "getHistorialVitalsPorAtencion".
+     * Mantiene aislada la responsabilidad principal de este archivo.
+     */
+
+    async function getHistorialVitalsPorAtencion(idCuenta, limit = 10, offset = 0) {
+        return signosVitalesRepository.getHistorialVitalsPorAtencion(idCuenta, limit, offset);
+    }
+
+    async function deleteNotaById(idNota, idEmpleado = 1) {
+        const pool = await dbHelper.getPool();
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+
+        try {
+            // Anular en GalenHos todos los CPTs asociados a esta nota antes de eliminarlos
+            const ordenesRequest = transaction.request();
+            ordenesRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+            let ordenesResult;
+            try {
+                ordenesResult = await ordenesRequest.execute('dbo.usp_ObtenerPlanServiciosNota');
+            } catch {
+                // Tabla no presente en versiones previas de BD
+            }
+
+            for (const row of (ordenesResult?.recordset || [])) {
+                if (row.IdOrden) {
+                    await facturacionAnulacionRepository.anularOrdenServicio({
+                        idOrden: Number(row.IdOrden),
+                        idEmpleado: idEmpleado || 1,
+                        observaciones: `Eliminación total de nota SOAPIE ${idNota}`,
+                    }, transaction);
+                }
+            }
+
+            const request = transaction.request();
+            request.input('IdNotaEnfermeria', sql.Int, idNota);
+            await request.execute('dbo.usp_EliminarNotaEnfermeria');
+            await transaction.commit();
+        } catch (error) {
+            await transaction.rollback();
+            throw error;
+        }
+    }
+
+    module.exports = {
+        guardarNotaCompleta,
+        getNotasPorPaciente,
+        getAllNotas,
+        getHistorialVitals,
+        getHistorialVitalsPorAtencion,
+        deleteNotaById,
+        CARE_PLAN_RELATION_INVALID,
+        NOTA_NOT_FOUND,
+    };

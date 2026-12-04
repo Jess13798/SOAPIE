@@ -11,14 +11,77 @@ const { query, executeProcedure } = require('../../../../dbHelper');
  */
 
 
+async function enriquecerFechasEstancia(filas) {
+    const cuentas = [...new Set(
+        filas
+            .map((f) => Number(f.IdCuentaAtencion))
+            .filter((n) => Number.isInteger(n) && n > 0),
+    )];
+    if (!cuentas.length) return filas;
+
+    const params = cuentas.map((id, i) => ({ name: `c${i}`, type: sql.Int, value: id }));
+    const inList = cuentas.map((_, i) => `@c${i}`).join(', ');
+
+    const estanciasResult = await query(`
+        SELECT
+            e.IdAtencion,
+            e.IdServicio,
+            e.IdCama,
+            e.FechaAsignacion,
+            e.FechaOcupacion,
+            e.HoraOcupacion,
+            e.IdEstanciaHospitalaria
+        FROM AtencionesEstanciaHospitalaria e WITH (NOLOCK)
+        WHERE e.IdAtencion IN (${inList})
+        ORDER BY e.IdAtencion, e.Secuencia DESC, e.IdEstanciaHospitalaria DESC
+    `, params);
+
+    const estanciasPorCuenta = new Map();
+    for (const est of estanciasResult.recordset || []) {
+        const key = Number(est.IdAtencion);
+        if (!estanciasPorCuenta.has(key)) estanciasPorCuenta.set(key, []);
+        estanciasPorCuenta.get(key).push(est);
+    }
+
+    return filas.map((fila) => {
+        const cuenta = Number(fila.IdCuentaAtencion);
+        const lista = estanciasPorCuenta.get(cuenta);
+        if (!lista || !lista.length) return fila;
+
+        const idServicio = fila.IdServicio != null ? Number(fila.IdServicio) : null;
+        const idCama = fila.IdCama != null ? Number(fila.IdCama) : null;
+
+        const est =
+            (idServicio != null && lista.find((e) => Number(e.IdServicio) === idServicio)) ||
+            (idCama != null && lista.find((e) => Number(e.IdCama) === idCama)) ||
+            lista[0];
+
+        if (!est) return fila;
+
+        return {
+            ...fila,
+            FechaAsignacion: est.FechaAsignacion ?? fila.FechaAsignacion ?? null,
+            IdEstanciaHospitalaria: est.IdEstanciaHospitalaria ?? fila.IdEstanciaHospitalaria ?? null,
+            FechaIngresoServicio: fila.FechaIngresoServicio ?? est.FechaOcupacion ?? null,
+            HoraIngresoServicio: fila.HoraIngresoServicio ?? est.HoraOcupacion ?? null,
+        };
+    });
+}
+
 async function getPacientesByServicio(servicioId = null) {
     try {
         console.log('--- Ejecutando SP de Pacientes ---', { servicioId });
         const result = await executeProcedure('dbo.usp_ObtenerPacientesPorServicio', [
             { name: 'ServicioId', type: sql.Int, value: servicioId ? Number(servicioId) : null },
         ]);
-        console.log('Resultado obtenido (filas):', result.recordset.length);
-        return result.recordset || [];
+        const filas = result.recordset || [];
+        console.log('Resultado obtenido (filas):', filas.length);
+        try {
+            return await enriquecerFechasEstancia(filas);
+        } catch (enrichError) {
+            console.warn('No se pudo enriquecer FechaAsignacion de pacientes:', enrichError.message);
+            return filas;
+        }
     } catch (error) {
         console.error('Error en pacientesRepository.getPacientesByServicio:', error.message);
         throw error;

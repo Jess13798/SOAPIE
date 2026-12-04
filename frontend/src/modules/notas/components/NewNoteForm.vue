@@ -1,10 +1,9 @@
 <!-- Propósito: Componente visual del módulo "notas". -->
 
 <template>
-  <!-- min-h-full: el formulario ocupa al menos toda la altura del modal, así el
-       pie con Firmar/Guardar queda siempre abajo (mt-auto) y el contenido no
-       "salta" al cambiar de pestaña SOAPIE. -->
-  <div class="flex min-h-full flex-col gap-3 bg-sky-50/80 p-3">
+  <!-- Layout flex con cuerpo desplazable independiente y pie fijo fuera del scroll:
+       así la barra de Firmar/Guardar nunca tapa las últimas líneas de los cuadros SOAPIE. -->
+  <div class="flex flex-1 min-h-0 flex-col bg-sky-50/80">
     <!-- Toast notification -->
     <Transition name="toast">
       <div
@@ -118,6 +117,11 @@
       </div>
     </Teleport>
 
+    <!-- Cuerpo desplazable del formulario -->
+    <div
+      class="min-h-0 flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-3 px-3 sm:px-4 py-3"
+      style="overflow-anchor: none;"
+    >
     <!-- Alerta naranja de secciones pendientes al abrir una ficha incompleta -->
     <div
       v-if="props.initialNota && !props.initialNota.isFirmada && soapieFaltantes.length > 0"
@@ -177,10 +181,10 @@
       </template>
     </SoapieEditor>
 
-    <!-- Pie del Formulario / Botones de Acción -->
-    <!-- `sticky bottom-0` mantiene los botones pegados al borde inferior visible
-         del modal sin importar la pestaña SOAPIE ni el largo del contenido. -->
-    <footer class="modal-footer sticky bottom-0 z-10 mt-auto py-2.5 px-3 sm:px-4 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end items-center gap-2.5 sm:gap-3 rounded-b-xl">
+    </div>
+
+    <!-- Pie del Formulario / Botones de Acción (siempre visible debajo del área con scroll) -->
+    <footer class="modal-footer shrink-0 z-10 py-2.5 px-3 sm:px-4 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-end items-center gap-2.5 sm:gap-3 rounded-b-xl">
       <template v-if="!isReadOnly">
         <button 
           @click="startSignFlow"

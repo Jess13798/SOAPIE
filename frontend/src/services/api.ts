@@ -413,10 +413,11 @@ export const catalogosService = {
         return request<NandaConInterrelaciones[]>(`/catalogos/nanda-noc-nic${query}`)
     },
 
-    buscarServicios(buscar: string, opciones?: { idServicio?: number | string; idTipoFinanciamiento?: number | string }): Promise<ServicioCatalogo[]> {
+    buscarServicios(buscar: string, opciones?: { idServicio?: number | string; idTipoFinanciamiento?: number | string; idCuentaAtencion?: number | string }): Promise<ServicioCatalogo[]> {
         const params = new URLSearchParams({ buscar })
         if (opciones?.idServicio) params.append('idServicio', String(opciones.idServicio))
         if (opciones?.idTipoFinanciamiento) params.append('idTipoFinanciamiento', String(opciones.idTipoFinanciamiento))
+        if (opciones?.idCuentaAtencion) params.append('idCuentaAtencion', String(opciones.idCuentaAtencion))
         return request<ServicioCatalogo[]>(`/catalogos/servicios?${params.toString()}`)
     },
 

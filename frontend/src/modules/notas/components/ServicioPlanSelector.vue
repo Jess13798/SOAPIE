@@ -331,6 +331,7 @@ watch(buscar, (value) => {
       const resultado = await catalogosService.buscarServicios(term, {
         idServicio: props.idServicio,
         idTipoFinanciamiento: props.idTipoFinanciamiento,
+        idCuentaAtencion: props.idCuentaAtencion,
       })
       if (solicitud === solicitudActual) servicios.value = resultado
     } catch (err) {

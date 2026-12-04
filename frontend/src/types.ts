@@ -25,6 +25,8 @@ export interface Patient {
   tipoCama?: string
   diagnostico: string
   fechaIngreso: string
+  fechaAsignacionTs?: number | null
+  idEstancia?: number | null
   estado: 'estable' | 'observacion' | 'critico' | 'alta'
 }
 
@@ -45,6 +47,10 @@ export interface PacienteBD {
   Edad?: number | null
   TipoEdad?: string | null
   IdPaciente: number
+  FechaIngresoServicio?: string | null
+  HoraIngresoServicio?: string | null
+  FechaAsignacion?: string | null
+  IdEstanciaHospitalaria?: number | null
 }
 
 export interface SignosVitales {
