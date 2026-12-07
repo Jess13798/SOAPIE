@@ -32,7 +32,13 @@ async function guardarRegistro(nota) {
         { name: 'Cantidad', type: sql.Decimal(8, 2), value: cantidad },
         { name: 'IdEmpleado', type: sql.Int, value: idEmpleado },
     ]);
-    return { success: true, id: result.recordset?.[0]?.IdBalance ?? null };
+    const row = result.recordset?.[0];
+    return {
+        success: true,
+        id: row?.IdBalance ?? null,
+        idBalance: row?.IdBalance ?? null,
+        idBalanceDetalle: row?.IdBalanceDetalle ?? null,
+    };
 }
 
 /**
@@ -44,7 +50,7 @@ async function obtenerRegistros(idCuenta, fecha) {
     const cuentaId = idCuenta ? Number(idCuenta) : null;
     if (!cuentaId) return [];
     const result = await executeProcedure('dbo.usp_ObtenerBalanceHidrico', [
-        { name: 'IdCuenta', type: sql.Int, Value: cuentaId },
+        { name: 'IdCuenta', type: sql.Int, value: cuentaId },
         { name: 'Fecha', type: sql.Date, value: fecha || null },
     ]);
     return result.recordset || [];
@@ -60,7 +66,7 @@ async function eliminarRegistro(id) {
     const idNum = Number(id);
     if (!idNum) throw new Error('Id inválido');
     await executeProcedure('dbo.usp_EliminarBalanceHidrico', [
-        { name: 'IdBalance', type: sql.Int, Value: idNum },
+        { name: 'IdBalanceDetalle', type: sql.Int, value: idNum },
     ]);
     return { success: true };
 }

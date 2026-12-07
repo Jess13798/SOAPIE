@@ -246,8 +246,9 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
     : textBlock(nota.analisis)
   const planContent = removeWongBakerMarker(nota.plan || '')
   const painScale = renderWongBakerScale(
-    nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''),
+    nota.wongBakerInicio ?? nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''),
   )
+  const evalPainScale = renderWongBakerScale(nota.wongBakerEvaluacion ?? null)
   const logoUrl = new URL(`${import.meta.env.BASE_URL}logo.webp`, window.location.href).href
   const html = `<!doctype html>
   <html lang="es">
@@ -330,7 +331,7 @@ export function printNotaSoapie(nota: NotaEnfermeria, patient: Patient): boolean
           ${soapRow('A', analysisContent)}
           ${soapRow('P', `${textBlock(planContent)}${painScale}${renderPlanServices(nota)}`)}
           ${soapRow('I', textBlock(nota.intervencion))}
-          ${soapRow('E', textBlock(nota.evaluacion))}
+          ${soapRow('E', `${textBlock(nota.evaluacion)}${evalPainScale}`)}
         </tbody>
       </table>
       <footer class="signature">

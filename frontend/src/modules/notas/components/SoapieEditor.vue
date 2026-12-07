@@ -34,7 +34,7 @@
             </label>
           </div>
 
-          <!-- Indicador de dolor seleccionado en Plan con su carita y color -->
+          <!-- Indicador de dolor seleccionado en Plan (inicial) o Evaluación (final) -->
           <span
             v-if="tab.id === 'p' && painScore !== null && activeTab !== 'p'"
             :class="[
@@ -43,7 +43,17 @@
             ]"
           >
             <WongBakerFace :score="painScore" size-class="h-4 w-4" />
-            <span>Dolor: {{ painScore }}/10</span>
+            <span>Dolor inicial: {{ painScore }}/10</span>
+          </span>
+          <span
+            v-else-if="tab.id === 'e' && evalPainScore !== null && activeTab !== 'e'"
+            :class="[
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
+              painBadgeClass(evalPainScore)
+            ]"
+          >
+            <WongBakerFace :score="evalPainScore" size-class="h-4 w-4" />
+            <span>Dolor final: {{ evalPainScore }}/10</span>
           </span>
         </div>
 
@@ -60,13 +70,13 @@
           @input="onTextareaInput(tab.id)"
         ></textarea>
 
-        <!-- Escala de caras Wong-Baker debajo del texto (solo en Plan) -->
+        <!-- Escala de caras Wong-Baker debajo del texto (Dolor inicial en Plan) -->
         <fieldset
           v-if="tab.id === 'p' && (activeTab === 'p' || (readOnly && painScore !== null))"
           class="border-t border-slate-100 bg-sky-50/60 px-3 py-2"
         >
           <legend class="text-[10px] font-black uppercase tracking-wide text-slate-700 mb-1.5">
-            Escala de caras Wong-Baker (opcional)
+            Escala de caras Wong-Baker — Dolor inicial (opcional)
           </legend>
           <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
             <button
@@ -84,6 +94,40 @@
                   : 'border-transparent bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50'
               ]"
               @click.stop="painScore = painScore === face.score ? null : face.score"
+            >
+              <WongBakerFace :score="face.score" size-class="h-6 w-6" />
+              <span class="flex min-w-0 flex-col text-left">
+                <span class="text-[10px] font-black leading-none">{{ face.score }}/10</span>
+                <span class="whitespace-normal text-[9px] leading-tight text-slate-500">{{ face.meaning }}</span>
+              </span>
+            </button>
+          </div>
+        </fieldset>
+
+        <!-- Escala de caras Wong-Baker debajo del texto (Dolor final en Evaluación) -->
+        <fieldset
+          v-if="tab.id === 'e' && (activeTab === 'e' || (readOnly && evalPainScore !== null))"
+          class="border-t border-slate-100 bg-emerald-50/60 px-3 py-2"
+        >
+          <legend class="text-[10px] font-black uppercase tracking-wide text-slate-700 mb-1.5">
+            Escala de caras Wong-Baker — Dolor final / Evaluación (opcional)
+          </legend>
+          <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            <button
+              v-for="face in WONG_BAKER_FACES"
+              :key="`eval-${face.score}`"
+              type="button"
+              :disabled="readOnly"
+              :aria-label="`Evaluación ${face.score} de 10: ${face.meaning}`"
+              :aria-pressed="evalPainScore === face.score"
+              :title="`${face.score}/10 — ${face.meaning}`"
+              :class="[
+                'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors disabled:cursor-default',
+                evalPainScore === face.score
+                  ? 'border-emerald-700 bg-emerald-100 text-emerald-950 ring-1 ring-emerald-600'
+                  : 'border-transparent bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50'
+              ]"
+              @click.stop="evalPainScore = evalPainScore === face.score ? null : face.score"
             >
               <WongBakerFace :score="face.score" size-class="h-6 w-6" />
               <span class="flex min-w-0 flex-col text-left">
@@ -126,6 +170,7 @@ const props = defineProps<{
 // los paneles contextuales (NANDA en A, Wong-Baker y CPT en P) se desplieguen hacia abajo.
 const activeTab = defineModel<SectionId | null>('section', { default: null })
 const painScore = defineModel<WongBakerScore | null>('painScore', { default: null })
+const evalPainScore = defineModel<WongBakerScore | null>('evalPainScore', { default: null })
 
 const editorRef = ref<HTMLElement | null>(null)
 const cardRefs: Partial<Record<SectionId, HTMLElement | null>> = {}

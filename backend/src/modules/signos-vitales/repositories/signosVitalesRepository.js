@@ -53,7 +53,7 @@ async function guardarSignosVitalesEnTransaccion(transaction, idNota, nota, isNe
 
     if (!isNewNote) {
         const latestVitalsRequest = transaction.request();
-        latestVitalsRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+        latestVitalsRequest.input('IdNotaDetalle', sql.Int, idNota);
         const latestVitalsResult = await latestVitalsRequest.execute('dbo.usp_ObtenerUltimoSignoVitalNota');
         const latestVitals = latestVitalsResult.recordset[0];
         vitalesRegistrados = latestVitals
@@ -73,7 +73,7 @@ async function guardarSignosVitalesEnTransaccion(transaction, idNota, nota, isNe
 
 async function getHistorialVitals(idNota, limit = 10, offset = 0) {
     return dbHelper.executeProcedure('dbo.usp_ObtenerHistorialSignosVitales', [
-        { name: 'IdNotaEnfermeria', type: sql.Int, value: idNota },
+        { name: 'IdNotaDetalle', type: sql.Int, value: idNota },
         { name: 'IdCuenta', type: sql.Int, value: null },
         { name: 'Offset', type: sql.Int, value: offset },
         { name: 'Limit', type: sql.Int, value: limit },
@@ -82,7 +82,7 @@ async function getHistorialVitals(idNota, limit = 10, offset = 0) {
 
 async function getHistorialVitalsPorAtencion(idCuenta, limit = 10, offset = 0) {
     return dbHelper.executeProcedure('dbo.usp_ObtenerHistorialSignosVitales', [
-        { name: 'IdNotaEnfermeria', type: sql.Int, value: null },
+        { name: 'IdNotaDetalle', type: sql.Int, value: null },
         { name: 'IdCuenta', type: sql.Int, value: idCuenta },
         { name: 'Offset', type: sql.Int, value: offset },
         { name: 'Limit', type: sql.Int, value: limit },

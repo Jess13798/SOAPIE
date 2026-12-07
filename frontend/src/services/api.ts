@@ -92,7 +92,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export interface RegistroKardex {
     IdKardex: number
-    IdPaciente: number
+    IdDetalle?: number
+    IdNota?: number | null
     IdCuenta: number
     IdServicio: number | null
     Fecha: string
@@ -107,7 +108,7 @@ export interface RegistroKardex {
     Estado: 'PENDIENTE' | 'ADMINISTRADO' | 'NO_ADMINISTRADO' | null
     Observacion: string | null
     IdEmpleado: number | null
-    Responsable: string
+    Responsable: string | null
     FechaHora: string
 }
 
@@ -311,11 +312,11 @@ export const kardexService = {
     },
 
     guardarRegistro(registro: {
+        idNota?: string | number | null
         idPaciente: string | number
         idCuenta: string | number
         idServicio?: string | number | null
         idEmpleado?: string | number | null
-        responsable: string
         fecha: string
         turno: 'M' | 'T' | 'N'
         categoria: 'cuidado' | 'medicamento'

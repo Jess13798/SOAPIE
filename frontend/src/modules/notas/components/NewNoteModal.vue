@@ -213,13 +213,14 @@
     :is-open="showBalanceHidrico"
     :id-cuenta="patient.numCuenta || ''"
     :patient="patient"
-    :id-nota="nota?.id"
+    :id-nota="nota?.idNotaEnfermeria ?? null"
     @close="showBalanceHidrico = false"
   />
   <KardexModal
     :is-open="showKardex"
     :id-cuenta="patient.numCuenta || ''"
     :patient="patient"
+    :id-nota="nota?.idNotaEnfermeria ?? null"
     @close="showKardex = false"
   />
   <NursingNotesHistoryModal

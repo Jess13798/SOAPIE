@@ -159,6 +159,7 @@
     <SoapieEditor
       v-model:section="activeTab"
       v-model:pain-score="painScore"
+      v-model:eval-pain-score="evalPainScore"
       :form="form"
       :read-only="isReadOnly"
       :permite-editar-analisis="true"
@@ -334,7 +335,10 @@ const soapieFaltantes = computed(() => {
 // selector de plan de cuidados para saber a qué sección agregar el NANDA/NOC/NIC.
 const activeTab = ref<'s' | 'o' | 'a' | 'p' | 'i' | 'e' | null>(null)
 const painScore = ref<WongBakerScore | null>(
-  props.initialNota?.wongBakerScore ?? extractWongBakerScore(props.initialNota?.plan || ''),
+  props.initialNota?.wongBakerInicio ?? props.initialNota?.wongBakerScore ?? extractWongBakerScore(props.initialNota?.plan || ''),
+)
+const evalPainScore = ref<WongBakerScore | null>(
+  props.initialNota?.wongBakerEvaluacion ?? null,
 )
 // En una nota nueva el Análisis comienza vacío. Los datos de la nota anterior
 // no se heredan; el buscador NANDA es una ayuda opcional.
@@ -436,7 +440,8 @@ watch(() => props.initialNota, (newNote) => {
     form.o = newNote.objetivo || ""
     form.a = textoLibre(newNote.analisis || "", 'DIAGNOSTICOS NANDA')
     form.p = textoLibre(removeWongBakerMarker(newNote.plan || ""), NOC_BLOQUE_TITULO)
-    painScore.value = newNote.wongBakerScore ?? extractWongBakerScore(newNote.plan || '')
+    painScore.value = newNote.wongBakerInicio ?? newNote.wongBakerScore ?? extractWongBakerScore(newNote.plan || '')
+    evalPainScore.value = newNote.wongBakerEvaluacion ?? null
     form.i = textoLibre(newNote.intervencion || "", NIC_BLOQUE_TITULO)
     form.e = textoLibre(newNote.evaluacion || "", NOC_EVALUACION_BLOQUE_TITULO)
     form.antecedentes = newNote.antecedentes || ""
@@ -471,6 +476,7 @@ watch(() => props.initialNota, (newNote) => {
     form.laboratorio = ""
     form.imagen = ""
     painScore.value = null
+    evalPainScore.value = null
     planCuidados.value = []
     serviciosPlanificados.value = []
   }
@@ -586,6 +592,7 @@ function editableStateFromForm() {
     painScore: painScore.value,
     intervencion: normalizedText(form.i),
     evaluacion: normalizedText(form.e),
+    evalPainScore: evalPainScore.value,
     planCuidados: normalizedPlan(planCuidados.value),
     serviciosPlanificados: normalizedServicios(serviciosPlanificados.value),
   }
@@ -598,9 +605,10 @@ function editableStateFromNota(nota: NotaEnfermeria) {
     objetivo: normalizedText(nota.objetivo),
     analisis: normalizedText(textoLibre(nota.analisis || '', 'DIAGNOSTICOS NANDA')),
     plan: normalizedText(textoLibre(removeWongBakerMarker(nota.plan || ''), 'RESULTADOS NOC ESPERADOS Y NIC PLANIFICADAS')),
-    painScore: nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''),
+    painScore: nota.wongBakerInicio ?? nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''),
     intervencion: normalizedText(textoLibre(nota.intervencion || '', 'INTERVENCIONES NIC REALIZADAS')),
     evaluacion: normalizedText(textoLibre(nota.evaluacion || '', 'EVALUACION DE RESULTADOS NOC')),
+    evalPainScore: nota.wongBakerEvaluacion ?? null,
     planCuidados: normalizedPlan(hidratarPlanCuidados(nota)),
     serviciosPlanificados: normalizedServicios(nota.serviciosPlanificados || []),
   }
@@ -803,11 +811,13 @@ function handleSubmit(shouldSign = false, signatureVerified = false) {
     },
     subjetivo: form.s,
     objetivo: form.o,
-    analisis: bloqueEstructurado(form.a, 'DIAGNOSTICOS NANDA', lineasDiagnosticosNanda()),
+    analisis: normalizedText(form.a),
     plan: normalizedText(removeWongBakerMarker(form.p)),
     wongBakerScore: painScore.value,
+    wongBakerInicio: painScore.value,
     intervencion: normalizedText(form.i),
     evaluacion: normalizedText(form.e),
+    wongBakerEvaluacion: evalPainScore.value,
     antecedentes: form.antecedentes,
     diagnosticos: form.diagnosticos,
     farmacia: form.farmacia,

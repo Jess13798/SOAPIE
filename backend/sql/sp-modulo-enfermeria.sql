@@ -2,7 +2,7 @@
 -- Respaldo consolidado de Procedimientos Almacenados del Modulo de Enfermeria
 -- Base de datos: GALENHOS2 / sigh (SQL Server)
 -- Ejecutar manualmente en SSMS (F5) despues de un reinicio/restauracion de la BD.
--- Total de SPs respaldados: 20
+-- Total de SPs respaldados: 21
 -- =============================================================================
 
 -- 1. dbo.usp_BuscarCatalogoNanda
@@ -42,12 +42,13 @@ IF OBJECT_ID(N'dbo.usp_EliminarBalanceHidrico', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_EliminarBalanceHidrico
-	@IdBalance INT
+    @IdBalanceDetalle INT
 AS
 BEGIN
- SET NOCOUNT ON;
- DELETE FROM dbo.BalanceHidrico
- WHERE IdBalance = @IdBalance;
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.BalanceHidricoDetalle
+    WHERE IdBalanceDetalle = @IdBalanceDetalle;
 END
 GO
 
@@ -57,14 +58,28 @@ IF OBJECT_ID(N'dbo.usp_EliminarNotaEnfermeria', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_EliminarNotaEnfermeria
-    @IdNotaEnfermeria INT
+    @IdNotaDetalle INT
 AS
 BEGIN
     SET NOCOUNT ON;
-    DELETE FROM dbo.NotaEnfermeriaSignosVitales WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
-    DELETE FROM dbo.NotaEnfermeriaPlanServicio WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
-    DELETE FROM dbo.NotaEnfermeriaDiagnostico WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
-    DELETE FROM dbo.NotaEnfermeria WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
+
+    DECLARE @IdNotaEnfermeria INT = NULL;
+    SELECT @IdNotaEnfermeria = IdNotaEnfermeria
+    FROM dbo.NotaEnfermeriaDetalle
+    WHERE IdNotaDetalle = @IdNotaDetalle;
+
+    DELETE FROM dbo.NotaEnfermeriaSignosVitales WHERE IdNotaDetalle = @IdNotaDetalle;
+    DELETE FROM dbo.NotaEnfermeriaPlanServicio WHERE IdNotaDetalle = @IdNotaDetalle;
+    DELETE FROM dbo.NotaEnfermeriaDiagnostico WHERE IdNotaDetalle = @IdNotaDetalle;
+    DELETE FROM dbo.NotaEnfermeriaDetalle WHERE IdNotaDetalle = @IdNotaDetalle;
+
+    IF @IdNotaEnfermeria IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM dbo.NotaEnfermeriaDetalle WHERE IdNotaEnfermeria = @IdNotaEnfermeria)
+       AND NOT EXISTS (SELECT 1 FROM dbo.BalanceHidrico WHERE IdNota = @IdNotaEnfermeria)
+       AND NOT EXISTS (SELECT 1 FROM dbo.KardexEnfermeria WHERE IdNota = @IdNotaEnfermeria)
+    BEGIN
+        DELETE FROM dbo.NotaEnfermeria WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
+    END
 END
 GO
 
@@ -114,43 +129,71 @@ BEGIN
     IF @IdCuenta IS NULL
         THROW 51006, 'La cuenta de atención es obligatoria.', 1;
 
-    DECLARE @IdExistente INT = NULL;
+    DECLARE @IdBalance INT = NULL;
+    DECLARE @IdBalanceDetalle INT = NULL;
 
-    SELECT TOP (1) @IdExistente = IdBalance
-    FROM dbo.BalanceHidrico
-    WHERE IdCuenta = @IdCuenta
-      AND Fecha = @Fecha
-      AND Turno = @Turno
-      AND Tipo = @Tipo
-      AND Concepto = @Concepto
-      AND (
-          (@IdNota IS NOT NULL AND IdNota = @IdNota)
-          OR (@IdNota IS NOT NULL AND IdNota IS NULL)
-          OR (@IdNota IS NULL AND IdNota IS NULL)
-      )
-    ORDER BY CASE WHEN IdNota IS NOT NULL THEN 1 ELSE 2 END, IdBalance DESC;
+    BEGIN TRY
+        BEGIN TRANSACTION;
 
-    IF @IdExistente IS NOT NULL
-    BEGIN
-        UPDATE dbo.BalanceHidrico
-        SET Cantidad = @Cantidad,
-            IdEmpleado = COALESCE(@IdEmpleado, IdEmpleado),
-            IdServicio = COALESCE(@IdServicio, IdServicio),
-            IdNota = COALESCE(@IdNota, IdNota),
-            FechaHora = GETDATE()
-        OUTPUT INSERTED.IdBalance
-        WHERE IdBalance = @IdExistente;
-    END
-    ELSE
-    BEGIN
-        INSERT INTO dbo.BalanceHidrico
-            (IdCuenta, IdServicio, Fecha, Turno, Tipo,
-             Concepto, Cantidad, IdEmpleado, FechaHora, IdNota)
-        OUTPUT INSERTED.IdBalance
-        VALUES
-            (@IdCuenta, @IdServicio, @Fecha, @Turno, @Tipo,
-             @Concepto, @Cantidad, @IdEmpleado, GETDATE(), @IdNota);
-    END
+        SELECT @IdBalance = IdBalance
+        FROM dbo.BalanceHidrico WITH (UPDLOCK, HOLDLOCK)
+        WHERE IdCuenta = @IdCuenta
+          AND Fecha = @Fecha;
+
+        IF @IdBalance IS NULL
+        BEGIN
+            INSERT INTO dbo.BalanceHidrico
+                (IdNota, IdCuenta, IdServicio, Fecha, FechaCreacion)
+            VALUES
+                (@IdNota, @IdCuenta, @IdServicio, @Fecha, GETDATE());
+
+            SET @IdBalance = SCOPE_IDENTITY();
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.BalanceHidrico
+            SET IdNota = COALESCE(IdNota, @IdNota),
+                IdServicio = COALESCE(@IdServicio, IdServicio)
+            WHERE IdBalance = @IdBalance;
+        END
+
+        SELECT TOP (1) @IdBalanceDetalle = IdBalanceDetalle
+        FROM dbo.BalanceHidricoDetalle
+        WHERE IdBalance = @IdBalance
+          AND Turno = @Turno
+          AND Tipo = @Tipo
+          AND Concepto = @Concepto
+        ORDER BY IdBalanceDetalle DESC;
+
+        IF @IdBalanceDetalle IS NOT NULL
+        BEGIN
+            UPDATE dbo.BalanceHidricoDetalle
+            SET Cantidad = @Cantidad,
+                IdEmpleado = COALESCE(@IdEmpleado, IdEmpleado),
+                FechaHora = GETDATE()
+            WHERE IdBalanceDetalle = @IdBalanceDetalle;
+        END
+        ELSE
+        BEGIN
+            INSERT INTO dbo.BalanceHidricoDetalle
+                (IdBalance, Turno, Tipo, Concepto, Cantidad, IdEmpleado, FechaHora)
+            VALUES
+                (@IdBalance, @Turno, @Tipo, @Concepto, @Cantidad, @IdEmpleado, GETDATE());
+
+            SET @IdBalanceDetalle = SCOPE_IDENTITY();
+        END
+
+        COMMIT TRANSACTION;
+
+        SELECT
+            @IdBalance AS IdBalance,
+            @IdBalanceDetalle AS IdBalanceDetalle;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END
 GO
 
@@ -160,7 +203,7 @@ IF OBJECT_ID(N'dbo.usp_GuardarDiagnosticoNandaNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_GuardarDiagnosticoNandaNota
-    @IdNotaEnfermeria INT,
+    @IdNotaDetalle INT,
     @IdNANDA INT
 AS
 BEGIN
@@ -168,12 +211,12 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1
         FROM dbo.NotaEnfermeriaDiagnostico
-        WHERE IdNotaEnfermeria = @IdNotaEnfermeria
+        WHERE IdNotaDetalle = @IdNotaDetalle
           AND IdNANDA = @IdNANDA
     )
     BEGIN
-        INSERT INTO dbo.NotaEnfermeriaDiagnostico (IdNotaEnfermeria, IdNANDA)
-        VALUES (@IdNotaEnfermeria, @IdNANDA);
+        INSERT INTO dbo.NotaEnfermeriaDiagnostico (IdNotaDetalle, IdNANDA)
+        VALUES (@IdNotaDetalle, @IdNANDA);
     END
 END
 GO
@@ -184,6 +227,7 @@ IF OBJECT_ID(N'dbo.usp_GuardarKardexEnfermeria', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_GuardarKardexEnfermeria
+    @IdNota INT = NULL,
     @IdCuenta INT,
     @IdServicio INT = NULL,
     @Fecha DATE,
@@ -197,24 +241,79 @@ CREATE PROCEDURE dbo.usp_GuardarKardexEnfermeria
     @HoraProgramada VARCHAR(5) = NULL,
     @Estado VARCHAR(20) = NULL,
     @Observacion NVARCHAR(1000) = NULL,
-    @IdEmpleado INT = NULL,
-    @Responsable NVARCHAR(120)
+    @IdEmpleado INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON;
 
-    INSERT INTO dbo.KardexEnfermeria (
-        IdCuenta, IdServicio, Fecha, Turno, Categoria, Detalle,
-        Medicamento, Dosis, Via, Frecuencia, HoraProgramada, Estado,
-        Observacion, IdEmpleado, Responsable, FechaHora
-    )
-    OUTPUT INSERTED.IdKardex AS IdKardex
-    VALUES (
-        @IdCuenta, @IdServicio, @Fecha, @Turno, @Categoria, @Detalle,
-        @Medicamento, @Dosis, @Via, @Frecuencia, CONVERT(TIME(0), @HoraProgramada), @Estado,
-        @Observacion, @IdEmpleado, @Responsable,
-        CONVERT(DATETIME2(0), DATEADD(HOUR, -5, GETUTCDATE()))
-    );
+    DECLARE @IdKardex INT = NULL;
+    DECLARE @IdDetalle INT = NULL;
+    DECLARE @Ahora DATETIME2(0) = CONVERT(DATETIME2(0), DATEADD(HOUR, -5, GETUTCDATE()));
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        SELECT @IdKardex = IdKardex
+        FROM dbo.KardexEnfermeria WITH (UPDLOCK, HOLDLOCK)
+        WHERE IdCuenta = @IdCuenta
+          AND Fecha = @Fecha;
+
+        IF @IdKardex IS NULL
+        BEGIN
+            INSERT INTO dbo.KardexEnfermeria
+                (IdNota, IdCuenta, IdServicio, Fecha, FechaCreacion)
+            VALUES
+                (@IdNota, @IdCuenta, @IdServicio, @Fecha, @Ahora);
+
+            SET @IdKardex = SCOPE_IDENTITY();
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.KardexEnfermeria
+            SET IdNota = COALESCE(IdNota, @IdNota),
+                IdServicio = COALESCE(@IdServicio, IdServicio)
+            WHERE IdKardex = @IdKardex;
+        END
+
+        IF @Categoria = 'CUIDADO'
+        BEGIN
+            INSERT INTO dbo.KardexCuidado (
+                IdKardex, Turno, Detalle, Observacion, IdEmpleado, FechaHora
+            )
+            VALUES (
+                @IdKardex, @Turno, @Detalle, @Observacion, @IdEmpleado, @Ahora
+            );
+            SET @IdDetalle = SCOPE_IDENTITY();
+        END
+        ELSE IF @Categoria = 'MEDICAMENTO'
+        BEGIN
+            INSERT INTO dbo.KardexMedicamento (
+                IdKardex, Turno, Medicamento, Dosis, Via, Frecuencia,
+                HoraProgramada, Estado, Observacion, IdEmpleado, FechaHora
+            )
+            VALUES (
+                @IdKardex, @Turno, @Medicamento, @Dosis, @Via, @Frecuencia,
+                CONVERT(TIME(0), @HoraProgramada), @Estado, @Observacion, @IdEmpleado, @Ahora
+            );
+            SET @IdDetalle = SCOPE_IDENTITY();
+        END
+        ELSE
+        BEGIN
+            THROW 51010, 'La categoría debe ser CUIDADO o MEDICAMENTO.', 1;
+        END
+
+        COMMIT TRANSACTION;
+
+        SELECT
+            @IdKardex AS IdKardex,
+            @IdDetalle AS IdDetalle;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END
 GO
 
@@ -236,37 +335,42 @@ CREATE PROCEDURE dbo.usp_GuardarNotaEnfermeria
     @objetivo NVARCHAR(MAX),
     @analisis NVARCHAR(MAX),
     @plan NVARCHAR(MAX),
-    @wongBakerScore TINYINT = NULL,
+    @wongBakerInicio TINYINT = NULL,
     @intervencion NVARCHAR(MAX),
-    @evaluacion NVARCHAR(MAX)
+    @evaluacion NVARCHAR(MAX),
+    @wongBakerEvaluacion TINYINT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @idNota IS NOT NULL
     BEGIN
-        UPDATE dbo.NotaEnfermeria
-        SET IdCuenta = @idCuenta,
-            IdPaciente = @idPaciente,
-            Fecha_Hora_Fin = @fechaFin,
-            Subjetivo = @subjetivo,
-            Objetivo = @objetivo,
-            Analisis = @analisis,
-            Plan_ = @plan,
-            WongBakerScore = @wongBakerScore,
-            Intervencion = @intervencion,
-            Evaluacion = @evaluacion
-        OUTPUT INSERTED.IdNotaEnfermeria AS IdNotaEnfermeria,
-               INSERTED.IdServicio AS IdServicio,
+        UPDATE d
+        SET d.Fecha_Hora_Fin = @fechaFin,
+            d.Subjetivo = @subjetivo,
+            d.Objetivo = @objetivo,
+            d.Analisis = @analisis,
+            d.Plan_ = @plan,
+            d.WongBakerInicio = @wongBakerInicio,
+            d.Intervencion = @intervencion,
+            d.Evaluacion = @evaluacion,
+            d.WongBakerEvaluacion = @wongBakerEvaluacion
+        OUTPUT INSERTED.IdNotaDetalle AS IdNotaDetalle,
+               INSERTED.IdNotaEnfermeria AS IdNotaEnfermeria,
+               n.IdServicio AS IdServicio,
                INSERTED.Fecha_Hora_Inicio AS FechaHoraInicio,
                INSERTED.Fecha_Hora_Fin AS FechaHoraFin
-        WHERE IdNotaEnfermeria = @idNota
-          AND IdEmpleado = @idEmpleado
-          AND Fecha_Hora_Fin IS NULL;
+        FROM dbo.NotaEnfermeriaDetalle AS d
+        INNER JOIN dbo.NotaEnfermeria AS n
+            ON n.IdNotaEnfermeria = d.IdNotaEnfermeria
+        WHERE d.IdNotaDetalle = @idNota
+          AND d.IdEmpleado = @idEmpleado
+          AND d.Fecha_Hora_Fin IS NULL;
     END
     ELSE
     BEGIN
         DECLARE @servicioNota INT = NULL;
+        DECLARE @idCabecera INT = NULL;
 
         IF @idCuenta IS NOT NULL
         BEGIN
@@ -281,19 +385,44 @@ BEGIN
 
         IF @servicioNota IS NULL SET @servicioNota = @idServicio;
 
-        INSERT INTO dbo.NotaEnfermeria (
-            IdCuenta, IdPaciente, IdEmpleado, Turno, IdServicio,
+        -- Obtener o crear la cabecera única de la hoja para (IdCuenta, IdServicio)
+        IF @idCuenta IS NOT NULL AND @servicioNota IS NOT NULL
+        BEGIN
+            SELECT TOP (1) @idCabecera = IdNotaEnfermeria
+            FROM dbo.NotaEnfermeria WITH (UPDLOCK, HOLDLOCK)
+            WHERE IdCuenta = @idCuenta
+              AND IdServicio = @servicioNota;
+        END
+        ELSE IF @idCuenta IS NOT NULL
+        BEGIN
+            SELECT TOP (1) @idCabecera = IdNotaEnfermeria
+            FROM dbo.NotaEnfermeria WITH (UPDLOCK, HOLDLOCK)
+            WHERE IdCuenta = @idCuenta
+              AND IdServicio IS NULL;
+        END
+
+        IF @idCabecera IS NULL
+        BEGIN
+            INSERT INTO dbo.NotaEnfermeria (IdServicio, IdCuenta, IdPaciente, FechaCreacion)
+            VALUES (@servicioNota, @idCuenta, @idPaciente, GETDATE());
+
+            SET @idCabecera = SCOPE_IDENTITY();
+        END
+
+        INSERT INTO dbo.NotaEnfermeriaDetalle (
+            IdNotaEnfermeria, IdEmpleado, Turno,
             Fecha_Hora_Inicio, Fecha_Hora_Fin, Subjetivo, Objetivo,
-            Analisis, Plan_, WongBakerScore, Intervencion, Evaluacion
+            Analisis, Plan_, WongBakerInicio, Intervencion, Evaluacion, WongBakerEvaluacion
         )
-        OUTPUT INSERTED.IdNotaEnfermeria AS IdNotaEnfermeria,
-               INSERTED.IdServicio AS IdServicio,
+        OUTPUT INSERTED.IdNotaDetalle AS IdNotaDetalle,
+               INSERTED.IdNotaEnfermeria AS IdNotaEnfermeria,
+               @servicioNota AS IdServicio,
                INSERTED.Fecha_Hora_Inicio AS FechaHoraInicio,
                INSERTED.Fecha_Hora_Fin AS FechaHoraFin
         VALUES (
-            @idCuenta, @idPaciente, @idEmpleado, @turno, @servicioNota,
+            @idCabecera, @idEmpleado, @turno,
             @fechaInicio, @fechaFin, @subjetivo, @objetivo,
-            @analisis, @plan, @wongBakerScore, @intervencion, @evaluacion
+            @analisis, @plan, @wongBakerInicio, @intervencion, @evaluacion, @wongBakerEvaluacion
         );
     END
 END
@@ -305,36 +434,36 @@ IF OBJECT_ID(N'dbo.usp_GuardarSignosVitales', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_GuardarSignosVitales
-        @idNotaVital INT,
-        @idCuentaVital INT = NULL,
-        @fechaVital DATETIME,
-        @idEmpleadoVital INT = NULL,
-        @peso DECIMAL(5,2) = NULL,
-        @talla DECIMAL(5,2) = NULL,
-        @pCefalico DECIMAL(5,2) = NULL,
-        @pAbdominal DECIMAL(5,2) = NULL,
-        @hemoglucotest DECIMAL(5,2) = NULL,
-        @presionArterial VARCHAR(10) = NULL,
-        @frecuenciaCardiaca INT = NULL,
-        @frecuenciaRespiratoria INT = NULL,
-        @temperatura DECIMAL(4,2) = NULL,
-        @saturacion INT = NULL
-    AS
-    BEGIN
-        SET NOCOUNT ON;
-        INSERT INTO dbo.NotaEnfermeriaSignosVitales (
-            IdNotaEnfermeria, IdCuentaatencion, Fecha_Hora,
-            IdEmpleado, Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
-            Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
-            Temperatura, Saturacion
-        )
-        VALUES (
-            @idNotaVital, @idCuentaVital, @fechaVital,
-            @idEmpleadoVital, @peso, @talla, @pCefalico, @pAbdominal, @hemoglucotest,
-            @presionArterial, @frecuenciaCardiaca, @frecuenciaRespiratoria,
-            @temperatura, @saturacion
-        );
-    END
+    @idNotaVital INT,
+    @idCuentaVital INT = NULL,
+    @fechaVital DATETIME,
+    @idEmpleadoVital INT = NULL,
+    @peso DECIMAL(5,2) = NULL,
+    @talla DECIMAL(5,2) = NULL,
+    @pCefalico DECIMAL(5,2) = NULL,
+    @pAbdominal DECIMAL(5,2) = NULL,
+    @hemoglucotest DECIMAL(5,2) = NULL,
+    @presionArterial VARCHAR(10) = NULL,
+    @frecuenciaCardiaca INT = NULL,
+    @frecuenciaRespiratoria INT = NULL,
+    @temperatura DECIMAL(4,2) = NULL,
+    @saturacion INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.NotaEnfermeriaSignosVitales (
+        IdNotaDetalle, IdCuentaatencion, Fecha_Hora,
+        IdEmpleado, Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
+        Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
+        Temperatura, Saturacion
+    )
+    VALUES (
+        @idNotaVital, @idCuentaVital, @fechaVital,
+        @idEmpleadoVital, @peso, @talla, @pCefalico, @pAbdominal, @hemoglucotest,
+        @presionArterial, @frecuenciaCardiaca, @frecuenciaRespiratoria,
+        @temperatura, @saturacion
+    );
+END
 GO
 
 -- 9. dbo.usp_InsertarPlanServicioNota
@@ -343,7 +472,7 @@ IF OBJECT_ID(N'dbo.usp_InsertarPlanServicioNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_InsertarPlanServicioNota
-    @IdNotaEnfermeria INT,
+    @IdNotaDetalle INT,
     @IdProducto INT,
     @IdOrden INT = NULL,
     @Cantidad INT = 1,
@@ -353,11 +482,11 @@ BEGIN
     SET NOCOUNT ON;
 
     INSERT INTO dbo.NotaEnfermeriaPlanServicio (
-        IdNotaEnfermeria, IdProducto, CodigoServicio, NombreServicio,
+        IdNotaDetalle, IdProducto, CodigoServicio, NombreServicio,
         IdOrden, Cantidad, CodigoCIE10
     )
     SELECT
-        @IdNotaEnfermeria,
+        @IdNotaDetalle,
         servicio.IdProducto,
         servicio.Codigo,
         servicio.Nombre,
@@ -378,12 +507,12 @@ IF OBJECT_ID(N'dbo.usp_LimpiarDiagnosticosNandaNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_LimpiarDiagnosticosNandaNota
-    @IdNotaEnfermeria INT
+    @IdNotaDetalle INT
 AS
 BEGIN
     SET NOCOUNT ON;
     DELETE FROM dbo.NotaEnfermeriaDiagnostico
-    WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
+    WHERE IdNotaDetalle = @IdNotaDetalle;
 END
 GO
 
@@ -393,12 +522,12 @@ IF OBJECT_ID(N'dbo.usp_LimpiarPlanServiciosNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_LimpiarPlanServiciosNota
-    @IdNotaEnfermeria INT
+    @IdNotaDetalle INT
 AS
 BEGIN
     SET NOCOUNT ON;
     DELETE FROM dbo.NotaEnfermeriaPlanServicio
-    WHERE IdNotaEnfermeria = @IdNotaEnfermeria;
+    WHERE IdNotaDetalle = @IdNotaDetalle;
 END
 GO
 
@@ -408,17 +537,31 @@ IF OBJECT_ID(N'dbo.usp_ObtenerBalanceHidrico', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_ObtenerBalanceHidrico
-	@IdCuenta INT,
-	@Fecha DATE = NULL
+    @IdCuenta INT,
+    @Fecha DATE = NULL
 AS
 BEGIN
- SET NOCOUNT ON;
- SELECT IdBalance, IdCuenta, IdServicio, Fecha, Turno, Tipo, 
-    Concepto, Cantidad, IdEmpleado, FechaHora
-	FROM dbo.BalanceHidrico
-	WHERE IdCuenta = @IdCuenta
-		AND (@Fecha IS Null OR Fecha = @Fecha)
-	ORDER BY FechaHora ASC;
+    SET NOCOUNT ON;
+
+    SELECT
+        cab.IdBalance,
+        det.IdBalanceDetalle,
+        cab.IdNota,
+        cab.IdCuenta,
+        cab.IdServicio,
+        cab.Fecha,
+        det.Turno,
+        det.Tipo,
+        det.Concepto,
+        det.Cantidad,
+        det.IdEmpleado,
+        det.FechaHora
+    FROM dbo.BalanceHidrico AS cab
+    INNER JOIN dbo.BalanceHidricoDetalle AS det
+        ON det.IdBalance = cab.IdBalance
+    WHERE cab.IdCuenta = @IdCuenta
+      AND (@Fecha IS NULL OR cab.Fecha = @Fecha)
+    ORDER BY cab.Fecha ASC, det.FechaHora ASC, det.IdBalanceDetalle ASC;
 END
 GO
 
@@ -476,7 +619,7 @@ IF OBJECT_ID(N'dbo.usp_ObtenerHistorialSignosVitales', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_ObtenerHistorialSignosVitales
-    @IdNotaEnfermeria INT = NULL,
+    @IdNotaDetalle INT = NULL,
     @IdCuenta INT = NULL,
     @Offset INT = 0,
     @Limit INT = 10
@@ -507,7 +650,7 @@ BEGIN
     FROM dbo.NotaEnfermeriaSignosVitales AS sv
     LEFT JOIN dbo.Empleados AS empleado
         ON empleado.IdEmpleado = sv.IdEmpleado
-    WHERE (@IdNotaEnfermeria IS NULL OR sv.IdNotaEnfermeria = @IdNotaEnfermeria)
+    WHERE (@IdNotaDetalle IS NULL OR sv.IdNotaDetalle = @IdNotaDetalle)
       AND (@IdCuenta IS NULL OR sv.IdCuentaatencion = @IdCuenta)
     ORDER BY sv.Fecha_Hora DESC, sv.IdSignoVital DESC
     OFFSET @Offset ROWS FETCH NEXT @Limit ROWS ONLY;
@@ -527,16 +670,93 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        IdKardex, IdCuenta, IdServicio, Fecha,
-        Turno, Categoria, Detalle, Medicamento, Dosis, Via,
+        IdKardex,
+        IdDetalle,
+        IdNota,
+        IdCuenta,
+        IdServicio,
+        Fecha,
+        Turno,
+        Categoria,
+        Detalle,
+        Medicamento,
+        Dosis,
+        Via,
         Frecuencia,
-        CONVERT(VARCHAR(5), HoraProgramada, 108) AS HoraProgramada,
-        Estado, Observacion, IdEmpleado, Responsable,
+        HoraProgramada,
+        Estado,
+        Observacion,
+        IdEmpleado,
+        Responsable,
         CONVERT(VARCHAR(19), FechaHora, 126) AS FechaHora
-    FROM dbo.KardexEnfermeria
-    WHERE IdCuenta = @IdCuenta
-      AND (@Fecha IS NULL OR Fecha = @Fecha)
-    ORDER BY FechaHora ASC, IdKardex ASC;
+    FROM (
+        SELECT
+            cab.IdKardex,
+            c.IdKardexCuidado AS IdDetalle,
+            cab.IdNota,
+            cab.IdCuenta,
+            cab.IdServicio,
+            cab.Fecha,
+            c.Turno,
+            CAST('CUIDADO' AS VARCHAR(12)) AS Categoria,
+            c.Detalle,
+            CAST(NULL AS NVARCHAR(200)) AS Medicamento,
+            CAST(NULL AS NVARCHAR(100)) AS Dosis,
+            CAST(NULL AS NVARCHAR(100)) AS Via,
+            CAST(NULL AS NVARCHAR(100)) AS Frecuencia,
+            CAST(NULL AS VARCHAR(5)) AS HoraProgramada,
+            CAST(NULL AS VARCHAR(20)) AS Estado,
+            c.Observacion,
+            c.IdEmpleado,
+            NULLIF(UPPER(LTRIM(RTRIM(
+                ISNULL(e.ApellidoPaterno, '') + ' ' +
+                ISNULL(e.ApellidoMaterno, '') + ' ' +
+                ISNULL(e.Nombres, '')
+            ))), '') AS Responsable,
+            c.FechaHora
+        FROM dbo.KardexEnfermeria AS cab
+        INNER JOIN dbo.KardexCuidado AS c
+            ON c.IdKardex = cab.IdKardex
+        LEFT JOIN dbo.Empleados AS e
+            ON e.IdEmpleado = c.IdEmpleado
+        WHERE cab.IdCuenta = @IdCuenta
+          AND (@Fecha IS NULL OR cab.Fecha = @Fecha)
+
+        UNION ALL
+
+        SELECT
+            cab.IdKardex,
+            m.IdKardexMedicamento AS IdDetalle,
+            cab.IdNota,
+            cab.IdCuenta,
+            cab.IdServicio,
+            cab.Fecha,
+            m.Turno,
+            CAST('MEDICAMENTO' AS VARCHAR(12)) AS Categoria,
+            CAST(NULL AS NVARCHAR(2000)) AS Detalle,
+            m.Medicamento,
+            m.Dosis,
+            m.Via,
+            m.Frecuencia,
+            CONVERT(VARCHAR(5), m.HoraProgramada, 108) AS HoraProgramada,
+            m.Estado,
+            m.Observacion,
+            m.IdEmpleado,
+            NULLIF(UPPER(LTRIM(RTRIM(
+                ISNULL(e.ApellidoPaterno, '') + ' ' +
+                ISNULL(e.ApellidoMaterno, '') + ' ' +
+                ISNULL(e.Nombres, '')
+            ))), '') AS Responsable,
+            m.FechaHora
+        FROM dbo.KardexEnfermeria AS cab
+        INNER JOIN dbo.KardexMedicamento AS m
+            ON m.IdKardex = cab.IdKardex
+        LEFT JOIN dbo.Empleados AS e
+            ON e.IdEmpleado = m.IdEmpleado
+        WHERE cab.IdCuenta = @IdCuenta
+          AND (@Fecha IS NULL OR cab.Fecha = @Fecha)
+    ) AS registros
+    ORDER BY Fecha ASC, FechaHora ASC, Categoria ASC, IdDetalle ASC;
 END
 GO
 
@@ -552,27 +772,37 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
+        d.IdNotaDetalle,
         n.IdNotaEnfermeria,
         n.IdCuenta,
         n.IdPaciente,
-        n.IdEmpleado,
+        d.IdEmpleado,
         n.IdServicio,
+        servicio.Nombre AS Servicio,
         servicio.Nombre AS NombreServicio,
-        n.Turno,
-        n.Fecha_Hora_Inicio,
-        n.Fecha_Hora_Fin,
-        n.Subjetivo,
-        n.Objetivo,
-        n.Analisis,
-        n.Plan_,
-        n.WongBakerScore,
-        n.Intervencion,
-        n.Evaluacion,
+        d.Turno,
+        d.Fecha_Hora_Inicio,
+        d.Fecha_Hora_Fin,
+        d.Subjetivo,
+        d.Objetivo,
+        d.Analisis,
+        d.Plan_,
+        d.WongBakerInicio,
+        d.WongBakerInicio AS WongBakerScore,
+        d.Intervencion,
+        d.Evaluacion,
+        d.WongBakerEvaluacion,
+        LTRIM(RTRIM(
+            ISNULL(e.ApellidoPaterno, '') + ' ' +
+            ISNULL(e.ApellidoMaterno, '') + ' ' +
+            ISNULL(e.Nombres, '')
+        )) AS Enfermera,
         LTRIM(RTRIM(
             ISNULL(e.ApellidoPaterno, '') + ' ' +
             ISNULL(e.ApellidoMaterno, '') + ' ' +
             ISNULL(e.Nombres, '')
         )) AS EnfermeraNombre,
+        vital.IdSignoVital,
         vital.Peso,
         vital.Talla,
         vital.P_Cefalico,
@@ -599,22 +829,24 @@ BEGIN
         ) AS PlanServicioCodigoCIE10,
         ordenServicio.IdEstadoFacturacion AS PlanServicioEstadoFacturacion
     FROM dbo.NotaEnfermeria AS n
+    INNER JOIN dbo.NotaEnfermeriaDetalle AS d
+        ON d.IdNotaEnfermeria = n.IdNotaEnfermeria
     LEFT JOIN dbo.Empleados AS e
-        ON e.IdEmpleado = n.IdEmpleado
+        ON e.IdEmpleado = d.IdEmpleado
     LEFT JOIN dbo.Servicios AS servicio
         ON servicio.IdServicio = n.IdServicio
     OUTER APPLY (
         SELECT TOP (1) sv.*
         FROM dbo.NotaEnfermeriaSignosVitales AS sv
-        WHERE sv.IdNotaEnfermeria = n.IdNotaEnfermeria
+        WHERE sv.IdNotaDetalle = d.IdNotaDetalle
         ORDER BY sv.Fecha_Hora DESC, sv.IdSignoVital DESC
     ) AS vital
     LEFT JOIN dbo.NotaEnfermeriaDiagnostico AS diagnosticoNota
-        ON diagnosticoNota.IdNotaEnfermeria = n.IdNotaEnfermeria
+        ON diagnosticoNota.IdNotaDetalle = d.IdNotaDetalle
     LEFT JOIN dbo.Catalogo_NANDA AS nanda
         ON nanda.IdNANDA = diagnosticoNota.IdNANDA
     LEFT JOIN dbo.NotaEnfermeriaPlanServicio AS servicioPlan
-        ON servicioPlan.IdNotaEnfermeria = n.IdNotaEnfermeria
+        ON servicioPlan.IdNotaDetalle = d.IdNotaDetalle
     LEFT JOIN dbo.FactOrdenServicio AS ordenServicio
         ON ordenServicio.IdOrden = servicioPlan.IdOrden
     LEFT JOIN dbo.FacturacionServicioDespacho AS despachoPlan
@@ -627,7 +859,7 @@ BEGIN
     LEFT JOIN dbo.Diagnosticos AS diagnosticoPlan
         ON diagnosticoPlan.IdDiagnostico = diagnosticoAtencionPlan.IdDiagnostico
     WHERE (@IdPaciente IS NULL OR n.IdPaciente = @IdPaciente)
-    ORDER BY n.Fecha_Hora_Inicio DESC, n.IdNotaEnfermeria DESC;
+    ORDER BY d.Fecha_Hora_Inicio DESC, d.IdNotaDetalle DESC;
 END
 GO
 
@@ -736,7 +968,7 @@ IF OBJECT_ID(N'dbo.usp_ObtenerPlanServiciosNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_ObtenerPlanServiciosNota
-    @IdNotaEnfermeria INT
+    @IdNotaDetalle INT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -770,7 +1002,7 @@ BEGIN
           AND ad.IdDiagnostico = despachoPlan.idDiagnostico
         ORDER BY ad.IdAtencionDiagnostico
     ) AS atencionDiagnostico
-    WHERE servicioPlan.IdNotaEnfermeria = @IdNotaEnfermeria;
+    WHERE servicioPlan.IdNotaDetalle = @IdNotaDetalle;
 END
 GO
 
@@ -780,18 +1012,18 @@ IF OBJECT_ID(N'dbo.usp_ObtenerUltimoSignoVitalNota', N'P') IS NOT NULL
 GO
 
 CREATE PROCEDURE dbo.usp_ObtenerUltimoSignoVitalNota
-        @IdNotaEnfermeria INT
-    AS
-    BEGIN
-        SET NOCOUNT ON;
-        SELECT TOP (1)
-            Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
-            Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
-            Temperatura, Saturacion
-        FROM dbo.NotaEnfermeriaSignosVitales WITH (UPDLOCK, HOLDLOCK)
-        WHERE IdNotaEnfermeria = @IdNotaEnfermeria
-        ORDER BY Fecha_Hora DESC, IdSignoVital DESC;
-    END
+    @IdNotaDetalle INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP (1)
+        Peso, Talla, P_Cefalico, P_Abdominal, Hemoglucotest,
+        Presion_Arterial, Frec_Cardiaca, Frec_Respiratoria,
+        Temperatura, Saturacion
+    FROM dbo.NotaEnfermeriaSignosVitales WITH (UPDLOCK, HOLDLOCK)
+    WHERE IdNotaDetalle = @IdNotaDetalle
+    ORDER BY Fecha_Hora DESC, IdSignoVital DESC;
+END
 GO
 
 -- 20. dbo.usp_VincularBalanceHidricoNota
@@ -809,6 +1041,29 @@ BEGIN
     IF OBJECT_ID(N'dbo.BalanceHidrico', N'U') IS NOT NULL
     BEGIN
         UPDATE dbo.BalanceHidrico
+        SET IdNota = @IdNota
+        WHERE IdCuenta = @IdCuenta
+          AND Fecha = @Fecha
+          AND IdNota IS NULL;
+    END
+END
+GO
+
+-- 21. dbo.usp_VincularKardexNota
+IF OBJECT_ID(N'dbo.usp_VincularKardexNota', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.usp_VincularKardexNota;
+GO
+
+CREATE PROCEDURE dbo.usp_VincularKardexNota
+    @IdNota INT,
+    @IdCuenta INT,
+    @Fecha DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF OBJECT_ID(N'dbo.KardexEnfermeria', N'U') IS NOT NULL
+    BEGIN
+        UPDATE dbo.KardexEnfermeria
         SET IdNota = @IdNota
         WHERE IdCuenta = @IdCuenta
           AND Fecha = @Fecha

@@ -48,9 +48,10 @@ function bindNota(request, nota) {
     request.input('objetivo', sql.NVarChar(sql.MAX), nota.objetivo);
     request.input('analisis', sql.NVarChar(sql.MAX), nota.analisis);
     request.input('plan', sql.NVarChar(sql.MAX), nota.plan);
-    request.input('wongBakerScore', sql.TinyInt, nota.wongBakerScore);
+    request.input('wongBakerInicio', sql.TinyInt, nota.wongBakerInicio ?? nota.wongBakerScore ?? null);
     request.input('intervencion', sql.NVarChar(sql.MAX), nota.intervencion);
     request.input('evaluacion', sql.NVarChar(sql.MAX), nota.evaluacion);
+    request.input('wongBakerEvaluacion', sql.TinyInt, nota.wongBakerEvaluacion ?? null);
 }
 
 /**
@@ -84,7 +85,8 @@ async function guardarNotaCompleta(nota) {
             );
         }
 
-        idNota = notaGuardada.IdNotaEnfermeria;
+        idNota = notaGuardada.IdNotaDetalle ?? notaGuardada.IdNotaEnfermeria;
+        const idNotaEnfermeria = notaGuardada.IdNotaEnfermeria ?? idNota;
         servicioId = notaGuardada.IdServicio ?? null;
         fechaHoraInicio = notaGuardada.FechaHoraInicio;
         fechaHoraFin = notaGuardada.FechaHoraFin;
@@ -99,7 +101,7 @@ async function guardarNotaCompleta(nota) {
         // Consultar servicios planificados existentes para detectar cuáles se eliminaron
         // o conservar los IdOrden ya creados en GalenHos (evita duplicar órdenes y permite anular)
         const serviciosExistentesReq = transaction.request();
-        serviciosExistentesReq.input('IdNotaEnfermeria', sql.Int, idNota);
+        serviciosExistentesReq.input('IdNotaDetalle', sql.Int, idNota);
         const resPrev = await serviciosExistentesReq.execute('dbo.usp_ObtenerPlanServiciosNota');
         const serviciosPrevios = resPrev.recordset || [];
 
@@ -132,7 +134,7 @@ async function guardarNotaCompleta(nota) {
         }
 
         const serviciosRequest = transaction.request();
-        serviciosRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+        serviciosRequest.input('IdNotaDetalle', sql.Int, idNota);
         await serviciosRequest.execute('dbo.usp_LimpiarPlanServiciosNota');
 
         let financiamientoCuenta = null;
@@ -168,17 +170,27 @@ async function guardarNotaCompleta(nota) {
         if (nota.idCuenta) {
             try {
                 const balanceRequest = transaction.request();
-                balanceRequest.input('IdNota', sql.Int, idNota);
+                balanceRequest.input('IdNota', sql.Int, idNotaEnfermeria);
                 balanceRequest.input('IdCuenta', sql.Int, nota.idCuenta);
                 balanceRequest.input('Fecha', sql.Date, fechaHoraInicio || new Date());
                 await balanceRequest.execute('dbo.usp_VincularBalanceHidricoNota');
             } catch {
                 // No rompe la nota si la tabla de balance aún no existe
             }
+
+            try {
+                const kardexRequest = transaction.request();
+                kardexRequest.input('IdNota', sql.Int, idNotaEnfermeria);
+                kardexRequest.input('IdCuenta', sql.Int, nota.idCuenta);
+                kardexRequest.input('Fecha', sql.Date, fechaHoraInicio || new Date());
+                await kardexRequest.execute('dbo.usp_VincularKardexNota');
+            } catch {
+                // No rompe la nota si la tabla de kardex aún no existe
+            }
         }
 
         const carePlanRequest = transaction.request();
-        carePlanRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+        carePlanRequest.input('IdNotaDetalle', sql.Int, idNota);
         await carePlanRequest.execute('dbo.usp_LimpiarDiagnosticosNandaNota');
 
         for (const diagnosis of nota.planCuidados) {
@@ -186,7 +198,7 @@ async function guardarNotaCompleta(nota) {
         }
 
         const serviciosGuardadosRequest = transaction.request();
-        serviciosGuardadosRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+        serviciosGuardadosRequest.input('IdNotaDetalle', sql.Int, idNota);
         const serviciosGuardadosResult = await serviciosGuardadosRequest.execute('dbo.usp_ObtenerPlanServiciosNota');
         const serviciosPlanificados = (serviciosGuardadosResult.recordset || []).map(servicio => ({
             id: Number(servicio.IdProducto),
@@ -206,6 +218,7 @@ async function guardarNotaCompleta(nota) {
         await transaction.commit();
         return {
             id: idNota,
+            idNotaEnfermeria,
             vitalesRegistrados,
             servicioId,
             fechaHoraInicio,
@@ -225,7 +238,7 @@ async function guardarNotaCompleta(nota) {
 
 async function saveDiagnosis(transaction, idNota, idNANDA) {
     const request = transaction.request();
-    request.input('IdNotaEnfermeria', sql.Int, idNota);
+    request.input('IdNotaDetalle', sql.Int, idNota);
     request.input('IdNANDA', sql.Int, idNANDA);
     await request.execute('dbo.usp_GuardarDiagnosticoNandaNota');
 }
@@ -517,7 +530,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
         }
 
         const request = transaction.request();
-        request.input('IdNotaEnfermeria', sql.Int, idNota);
+        request.input('IdNotaDetalle', sql.Int, idNota);
         request.input('IdProducto', sql.Int, idProducto);
         request.input('IdOrden', sql.Int, idOrdenAsignado || null);
         request.input('Cantidad', sql.Int, servicio.cantidad);
@@ -581,7 +594,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
         try {
             // Anular en GalenHos todos los CPTs asociados a esta nota antes de eliminarlos
             const ordenesRequest = transaction.request();
-            ordenesRequest.input('IdNotaEnfermeria', sql.Int, idNota);
+            ordenesRequest.input('IdNotaDetalle', sql.Int, idNota);
             let ordenesResult;
             try {
                 ordenesResult = await ordenesRequest.execute('dbo.usp_ObtenerPlanServiciosNota');
@@ -600,7 +613,7 @@ async function insertarServicioPlanificado(transaction, idNota, servicio, metada
             }
 
             const request = transaction.request();
-            request.input('IdNotaEnfermeria', sql.Int, idNota);
+            request.input('IdNotaDetalle', sql.Int, idNota);
             await request.execute('dbo.usp_EliminarNotaEnfermeria');
             await transaction.commit();
         } catch (error) {

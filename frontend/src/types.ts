@@ -130,6 +130,7 @@ export interface SignoVitalHistorial {
 
 export interface NotaEnfermeria {
   id: string
+  idNotaEnfermeria?: number | null
   pacienteId: string
   idCuenta?: string
   servicioId?: number | null
@@ -148,8 +149,10 @@ export interface NotaEnfermeria {
   analisis: string
   plan: string
   wongBakerScore?: 0 | 2 | 4 | 6 | 8 | 10 | null
+  wongBakerInicio?: 0 | 2 | 4 | 6 | 8 | 10 | null
   intervencion: string
   evaluacion: string
+  wongBakerEvaluacion?: 0 | 2 | 4 | 6 | 8 | 10 | null
   antecedentes?: string
   diagnosticos?: string
   farmacia?: string

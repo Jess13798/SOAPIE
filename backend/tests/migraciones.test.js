@@ -29,45 +29,73 @@ test('separarLotes no parte un GO dentro de un string', () => {
     assert.equal(lotes.length, 1);
 });
 
-test('listarMigraciones devuelve .sql ordenados', () => {
+test('listarMigraciones devuelve .sql ordenados y sin scripts NOC/NIC', () => {
     const archivos = listarMigraciones();
-    assert.ok(archivos.length >= 2);
+    assert.ok(archivos.length >= 3);
     assert.ok(archivos.every((n) => n.toLowerCase().endsWith('.sql')));
     assert.deepEqual(
         archivos,
         [...archivos].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
     );
     assert.ok(archivos.includes('001-crear-tablas-notas.sql'));
-    assert.ok(archivos.includes('002-ajustes-notas-enfermeria.sql'));
-    assert.ok(archivos.includes('006-kardex.sql'));
+    assert.ok(archivos.includes('catalogo-nanda.sql'));
     assert.ok(archivos.includes('nota-enfermeria-plan-servicio.sql'));
+    assert.ok(archivos.includes('sp-modulo-enfermeria.sql'));
     assert.ok(
         archivos.indexOf('001-crear-tablas-notas.sql')
         < archivos.indexOf('nota-enfermeria-plan-servicio.sql'),
         'la tabla de servicios planificados debe crearse después de NotaEnfermeria',
     );
-    assert.ok(!archivos.includes('nota-enfermeria-core.sql'));
-    assert.ok(!archivos.includes('002-crear-tabla-auditoria-camas.sql'));
-    assert.ok(!archivos.includes('003-crear-tabla-auditoria-detalle.sql'));
+    assert.ok(!archivos.includes('catalogo-nanda-noc-nic.sql'));
+    assert.ok(!archivos.includes('nota-enfermeria-plan-cuidado.sql'));
+    assert.ok(!archivos.includes('002-ajustes-notas-enfermeria.sql'));
+    assert.ok(!archivos.includes('004-nota-enfermeria-servicio.sql'));
+    assert.ok(!archivos.includes('005-balance-hidrico.sql'));
+    assert.ok(!archivos.includes('006-kardex.sql'));
 });
 
-test('separarLotes parte el 001 real (que usa GO)', () => {
-    const fs = require('node:fs');
-    const path = require('node:path');
+test('separarLotes parte el 001 consolidado (que usa GO)', () => {
     const ruta = path.join(__dirname, '..', 'sql', '001-crear-tablas-notas.sql');
     const lotes = separarLotes(fs.readFileSync(ruta, 'utf8'));
-    assert.ok(lotes.length >= 2);
+    assert.ok(lotes.length >= 4);
     assert.ok(lotes.every((lote) => !/^[ \t]*GO[ \t]*;?[ \t]*$/im.test(lote)));
 });
 
-test('el esquema de notas persiste la puntuación Wong-Baker como campo nullable validado', () => {
+test('el 001 consolidado define NotaEnfermeria, SignosVitales, BalanceHidrico y KardexEnfermeria', () => {
     const sql = fs.readFileSync(
-        path.join(__dirname, '..', 'sql', '002-ajustes-notas-enfermeria.sql'),
+        path.join(__dirname, '..', 'sql', '001-crear-tablas-notas.sql'),
         'utf8',
     );
-    assert.match(sql, /ADD WongBakerScore TINYINT NULL/i);
-    assert.match(sql, /CHECK\s*\(WongBakerScore IS NULL OR WongBakerScore IN \(0, 2, 4, 6, 8, 10\)\)/i);
-    assert.match(sql, /COL_LENGTH\s*\(\s*(?:N)?['"]dbo\.NotaEnfermeria['"]\s*,\s*(?:N)?['"]WongBakerScore['"]\)/i);
+    assert.match(sql, /CREATE TABLE dbo\.NotaEnfermeria\b/i);
+    assert.match(sql, /CREATE TABLE dbo\.NotaEnfermeriaDetalle/i);
+    assert.match(sql, /CREATE TABLE dbo\.NotaEnfermeriaSignosVitales/i);
+    assert.match(sql, /CREATE TABLE dbo\.BalanceHidrico/i);
+    assert.match(sql, /CREATE TABLE dbo\.BalanceHidricoDetalle/i);
+    assert.match(sql, /CREATE TABLE dbo\.KardexEnfermeria/i);
+    assert.match(sql, /CREATE TABLE dbo\.KardexCuidado/i);
+    assert.match(sql, /CREATE TABLE dbo\.KardexMedicamento/i);
+    assert.match(sql, /CHECK\s*\(WongBakerInicio IS NULL OR WongBakerInicio IN \(0, 2, 4, 6, 8, 10\)\)/i);
+    assert.match(sql, /CHECK\s*\(WongBakerEvaluacion IS NULL OR WongBakerEvaluacion IN \(0, 2, 4, 6, 8, 10\)\)/i);
+    assert.match(sql, /UX_NotaEnfermeria_Cuenta_Servicio/i);
+    assert.match(sql, /IX_NotaEnfermeria_Paciente_Servicio/i);
+    assert.match(sql, /IX_NotaEnfermeriaDetalle_Nota_Fecha/i);
+    assert.match(sql, /IX_NotaEnfermeriaSignosVitales_Nota_Fecha/i);
+    assert.match(sql, /IX_NotaEnfermeriaSignosVitales_Cuenta_Fecha/i);
+    assert.match(sql, /UQ_BalanceHidrico_Cuenta_Fecha/i);
+    assert.match(sql, /IX_BalanceHidricoDetalle_Balance_Turno/i);
+    assert.match(sql, /UQ_KardexEnfermeria_Cuenta_Fecha/i);
+    assert.match(sql, /IX_KardexCuidado_Kardex_FechaHora/i);
+    assert.match(sql, /IX_KardexMedicamento_Kardex_FechaHora/i);
+});
+
+test('el catálogo solo define NANDA y NotaEnfermeriaDiagnostico, sin NOC ni NIC', () => {
+    const sql = fs.readFileSync(
+        path.join(__dirname, '..', 'sql', 'catalogo-nanda.sql'),
+        'utf8',
+    );
+    assert.match(sql, /CREATE TABLE dbo\.Catalogo_NANDA/i);
+    assert.match(sql, /CREATE TABLE dbo\.NotaEnfermeriaDiagnostico/i);
+    assert.doesNotMatch(sql, /Catalogo_NOC|Catalogo_NIC|NANDA_Interrelacion|NotaEnfermeriaPlanNOC|NotaEnfermeriaPlanNIC/i);
 });
 
 test('el esquema de notas crea una relación para los servicios planificados', () => {
@@ -76,32 +104,10 @@ test('el esquema de notas crea una relación para los servicios planificados', (
         'utf8',
     );
     assert.match(sql, /CREATE TABLE dbo\.NotaEnfermeriaPlanServicio/i);
-    assert.match(sql, /FOREIGN KEY \(IdNotaEnfermeria\)[\s\S]*?REFERENCES dbo\.NotaEnfermeria/i);
+    assert.match(sql, /FOREIGN KEY \(IdNotaDetalle\)[\s\S]*?REFERENCES dbo\.NotaEnfermeriaDetalle/i);
     assert.match(sql, /FOREIGN KEY \(IdProducto\)[\s\S]*?REFERENCES dbo\.FactCatalogoServicios \(IdProducto\)/i);
     assert.match(sql, /CodigoServicio VARCHAR\(20\) NOT NULL/i);
     assert.match(sql, /NombreServicio VARCHAR\(255\) NOT NULL/i);
     assert.match(sql, /Cantidad INT NOT NULL/i);
     assert.match(sql, /CodigoCIE10 VARCHAR\(10\) NULL/i);
-});
-
-test('la migración de ajustes no vuelve a definir las tablas base', () => {
-    const sql = fs.readFileSync(
-        path.join(__dirname, '..', 'sql', '002-ajustes-notas-enfermeria.sql'),
-        'utf8',
-    );
-    assert.doesNotMatch(sql, /CREATE TABLE dbo\.NotaEnfermeria(?:SignosVitales|PlanServicio)?\b/i);
-    assert.match(sql, /IX_NotaEnfermeriaSignosVitales_Nota_Fecha/i);
-    assert.match(sql, /IX_NotaEnfermeriaSignosVitales_Cuenta_Fecha/i);
-});
-
-test('la migración incremental crea la relación de servicios planificados para bases existentes', () => {
-    const sql = fs.readFileSync(
-        path.join(__dirname, '..', 'sql', 'nota-enfermeria-plan-servicio.sql'),
-        'utf8',
-    );
-    assert.match(sql, /IF OBJECT_ID\(N'dbo\.NotaEnfermeriaPlanServicio', N'U'\) IS NULL/i);
-    assert.match(sql, /REFERENCES dbo\.NotaEnfermeria \(IdNotaEnfermeria\)/i);
-    assert.match(sql, /REFERENCES dbo\.FactCatalogoServicios \(IdProducto\)/i);
-    assert.match(sql, /COL_LENGTH\(N'dbo\.NotaEnfermeriaPlanServicio', N'Cantidad'\)/i);
-    assert.match(sql, /COL_LENGTH\(N'dbo\.NotaEnfermeriaPlanServicio', N'CodigoCIE10'\)/i);
 });

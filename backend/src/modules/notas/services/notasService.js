@@ -394,7 +394,8 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
     const planRaw = esFirma
         ? requiredClinicalText(nota.plan, 'Plan')
         : textoOpcional(nota.plan);
-    const wongBaker = normalizeWongBakerScore(nota.wongBakerScore, planRaw);
+    const wongBaker = normalizeWongBakerScore(nota.wongBakerInicio ?? nota.wongBakerScore, planRaw);
+    const wongBakerEval = normalizeWongBakerScore(nota.wongBakerEvaluacion, '');
     const valores = {
         idNota,
         idCuenta,
@@ -410,9 +411,11 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
         analisis: textoOpcional(nota.analisis),
         plan: esFirma ? requiredClinicalText(wongBaker.plan, 'Plan') : textoOpcional(wongBaker.plan),
         wongBakerScore: wongBaker.score,
+        wongBakerInicio: wongBaker.score,
         serviciosPlanificados: normalizeServiciosPlanificados(nota.serviciosPlanificados || []),
         intervencion: esFirma ? requiredClinicalText(nota.intervencion, 'Intervención') : textoOpcional(nota.intervencion),
         evaluacion: esFirma ? requiredClinicalText(nota.evaluacion, 'Evaluación') : textoOpcional(nota.evaluacion),
+        wongBakerEvaluacion: wongBakerEval.score,
         signosVitales: {
             peso: nullableDecimal(signos.peso, 'peso'),
             talla: nullableDecimal(signos.talla, 'talla'),
@@ -496,6 +499,7 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
     try {
         const result = await notasRepository.guardarNotaCompleta(valores);
         const id = typeof result === 'object' && result !== null ? result.id : result;
+        const idNotaEnfermeria = typeof result === 'object' && result !== null ? result.idNotaEnfermeria : undefined;
         const vitalesRegistrados = typeof result === 'object' && result !== null ? result.vitalesRegistrados : undefined;
         const servicioId = typeof result === 'object' && result !== null ? result.servicioId : undefined;
         const serviciosGuardados = typeof result === 'object' && result !== null
@@ -520,6 +524,7 @@ async function guardarNota(nota, idEmpleadoAutenticado) {
             horaFirmada: timePart(fechaHoraFin),
             isFirmada: Boolean(fechaHoraFin),
         };
+        if (idNotaEnfermeria !== undefined) respuesta.idNotaEnfermeria = idNotaEnfermeria;
         // Solo se informa el servicio cuando el repositorio lo pudo resolver.
         if (servicioId !== undefined) respuesta.servicioId = servicioId;
         if (serviciosGuardados !== undefined) respuesta.serviciosPlanificados = serviciosGuardados;
@@ -590,31 +595,39 @@ async function obtenerNotas() {
         const notes = new Map();
 
         for (const row of result.recordset || []) {
-            const id = String(row.IdNotaEnfermeria);
+            const id = String(row.IdNotaDetalle ?? row.IdNotaEnfermeria);
             let nota = notes.get(id);
             if (!nota) {
                 const isFirmada = Boolean(row.Fecha_Hora_Fin);
+                const rawInicio = row.WongBakerInicio ?? row.WongBakerScore;
+                const wongBakerInicio = rawInicio == null
+                    ? normalizeWongBakerScore(undefined, row.Plan_ || '').score
+                    : Number(rawInicio);
+                const wongBakerEvaluacion = row.WongBakerEvaluacion == null
+                    ? null
+                    : Number(row.WongBakerEvaluacion);
                 nota = {
                     id,
+                    idNotaEnfermeria: row.IdNotaEnfermeria == null ? null : Number(row.IdNotaEnfermeria),
                     pacienteId: String(row.IdPaciente ?? ''),
                     idCuenta: String(row.IdCuenta ?? ''),
                     idEmpleado: String(row.IdEmpleado ?? ''),
                     servicioId: row.IdServicio == null ? null : Number(row.IdServicio),
-                    servicio: row.Servicio || '',
+                    servicio: row.Servicio || row.NombreServicio || '',
                     turno: row.Turno === 'noche' ? 'noche' : 'dia',
-                    enfermera: row.Enfermera || '',
+                    enfermera: row.Enfermera || row.EnfermeraNombre || '',
                     fecha: datePart(row.Fecha_Hora_Inicio),
                     hora: timePart(row.Fecha_Hora_Inicio),
                     subjetivo: row.Subjetivo || '',
                     objetivo: row.Objetivo || '',
                     analisis: row.Analisis || '',
                     plan: row.Plan_ || '',
-                    wongBakerScore: row.WongBakerScore == null
-                        ? normalizeWongBakerScore(undefined, row.Plan_ || '').score
-                        : Number(row.WongBakerScore),
+                    wongBakerScore: wongBakerInicio,
+                    wongBakerInicio,
                     serviciosPlanificados: [],
                     intervencion: row.Intervencion || '',
                     evaluacion: row.Evaluacion || '',
+                    wongBakerEvaluacion,
                     isFirmada,
                     fechaFirmada: datePart(row.Fecha_Hora_Fin),
                     horaFirmada: timePart(row.Fecha_Hora_Fin),

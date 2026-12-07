@@ -9,24 +9,23 @@ const { sql, dbConfig } = require('./database');
 const { separarLotes } = require('./src/core/db/migraciones');
 
 const scripts = [
-    'catalogo-nanda-noc-nic.sql',
     '001-crear-tablas-notas.sql',
-    '002-ajustes-notas-enfermeria.sql',
-    '004-nota-enfermeria-servicio.sql',
-    'nota-enfermeria-plan-cuidado.sql',
+    'catalogo-nanda.sql',
     'nota-enfermeria-plan-servicio.sql',
+    'sp-modulo-enfermeria.sql',
 ];
 
 const expectedTables = [
-    'Catalogo_NANDA',
-    'Catalogo_NOC',
-    'Catalogo_NIC',
-    'NANDA_Interrelacion',
     'NotaEnfermeria',
+    'NotaEnfermeriaDetalle',
     'NotaEnfermeriaSignosVitales',
+    'BalanceHidrico',
+    'BalanceHidricoDetalle',
+    'KardexEnfermeria',
+    'KardexCuidado',
+    'KardexMedicamento',
+    'Catalogo_NANDA',
     'NotaEnfermeriaDiagnostico',
-    'NotaEnfermeriaPlanNOC',
-    'NotaEnfermeriaPlanNIC',
     'NotaEnfermeriaPlanServicio',
 ];
 

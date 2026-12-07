@@ -157,7 +157,7 @@ test('registrarTransferenciaEstancia cancela antes de mutar si la cuenta tiene n
         );
 
         assert.ok(queries.some((query) => (
-            /WHERE IdCuenta = @idAtencion\s+AND Fecha_Hora_Fin IS NULL/i.test(query)
+            /WHERE (?:n\.)?IdCuenta = @idAtencion\s+AND (?:d\.)?Fecha_Hora_Fin IS NULL/i.test(query)
         )));
         assert.equal(
             queries.some((query) => /^\s*(UPDATE|INSERT)\b/i.test(query)),

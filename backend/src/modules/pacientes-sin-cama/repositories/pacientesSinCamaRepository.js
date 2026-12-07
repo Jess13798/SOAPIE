@@ -308,10 +308,12 @@ async function registrarTransferenciaEstancia({
         }
 
         const notaPendiente = await request.query(`
-            SELECT TOP (1) IdNotaEnfermeria
-            FROM dbo.NotaEnfermeria WITH (UPDLOCK, HOLDLOCK)
-            WHERE IdCuenta = @idAtencion
-              AND Fecha_Hora_Fin IS NULL;
+            SELECT TOP (1) d.IdNotaDetalle
+            FROM dbo.NotaEnfermeria AS n WITH (UPDLOCK, HOLDLOCK)
+            INNER JOIN dbo.NotaEnfermeriaDetalle AS d WITH (UPDLOCK, HOLDLOCK)
+                ON d.IdNotaEnfermeria = n.IdNotaEnfermeria
+            WHERE n.IdCuenta = @idAtencion
+              AND d.Fecha_Hora_Fin IS NULL;
         `);
         if (notaPendiente.recordset?.length) {
             const error = new Error(

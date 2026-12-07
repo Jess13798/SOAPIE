@@ -50,7 +50,11 @@
               </div>
               <div>
                 <span class="block text-[8px] font-bold uppercase text-slate-400">Fecha</span>
-                <span class="font-bold text-slate-700">{{ fechaHoy }}</span>
+                <input
+                  v-model="fechaSeleccionada"
+                  type="date"
+                  class="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-700"
+                />
               </div>
             </div>
           </div>
@@ -82,10 +86,10 @@
                     <tr v-for="c in conceptosIngreso" :key="'ing-'+c" class="border-b border-slate-100">
                       <td class="px-2 py-1.5 border border-slate-200 text-left font-bold text-slate-700">{{ c }}</td>
                       <td v-for="t in turnos" :key="t" class="px-2 py-1.5 border border-slate-200 font-bold text-indigo-700">
-                        {{ valorCelda(c, t) || '·' }}
+                        {{ valorCelda(c, t) ?? '·' }}
                       </td>
                       <td class="px-2 py-1.5 border border-slate-200 font-black text-indigo-800 bg-indigo-50">
-                        {{ totalConcepto(c) || '·' }}
+                        {{ totalConcepto(c) ?? '·' }}
                       </td>
                     </tr>
                     <tr class="bg-indigo-100 font-black">
@@ -105,10 +109,10 @@
                     <tr v-for="c in conceptosEgreso" :key="'egr-'+c" class="border-b border-slate-100">
                       <td class="px-2 py-1.5 border border-slate-200 text-left font-bold text-slate-700">{{ c }}</td>
                       <td v-for="t in turnos" :key="t" class="px-2 py-1.5 border border-slate-200 font-bold text-rose-700">
-                        {{ valorCelda(c, t) || '·' }}
+                        {{ valorCelda(c, t) ?? '·' }}
                       </td>
                       <td class="px-2 py-1.5 border border-slate-200 font-black text-rose-800 bg-rose-50">
-                        {{ totalConcepto(c) || '·' }}
+                        {{ totalConcepto(c) ?? '·' }}
                       </td>
                     </tr>
                     <tr class="bg-rose-100 font-black">
@@ -240,7 +244,12 @@ const pesoActual = computed(() => {
   const numero = Number(valor)
   return Number.isFinite(numero) ? String(numero) : String(valor)
 })
-const fechaHoy = computed(() => new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }))
+function fechaLocal(): string {
+  const ahora = new Date()
+  return `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`
+}
+
+const fechaSeleccionada = ref(fechaLocal())
 
 // Agregar concepto por defecto cuando cambia el tipo
 watch(nuevoTipo, (t) => {
@@ -254,11 +263,14 @@ const fetchRegistros = async () => {
     return
   }
   loading.value = true
+  errorBH.value = ''
   try {
-    registros.value = await notasService.getBalanceHidrico(props.idCuenta)
-  } catch (e) {
+    const data = await notasService.getBalanceHidrico(props.idCuenta, fechaSeleccionada.value)
+    registros.value = Array.isArray(data) ? data : []
+  } catch (e: any) {
     console.error(e)
     registros.value = []
+    errorBH.value = e?.message || 'No se pudo cargar el balance hídrico.'
   } finally {
     loading.value = false
   }
@@ -280,7 +292,7 @@ const fetchHistorialVitals = async () => {
 
 // Agregar un registro
 const agregarRegistro = async () => {
-  if (!nuevaCantidad.value) return
+  if (nuevaCantidad.value === '' || nuevaCantidad.value === null || nuevaCantidad.value === undefined) return
   guardando.value = true
   errorBH.value = ''
   try {
@@ -290,7 +302,7 @@ const agregarRegistro = async () => {
       servicioId: (props.patient as any)?.servicioId,
       idEmpleado: sessionStorage.getItem('idEmpleado'),
       idNota: props.idNota ?? null,
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: fechaSeleccionada.value,
       turno: nuevoTurno.value,
       tipo: nuevoTipo.value,
       concepto: nuevoConcepto.value,
@@ -305,39 +317,47 @@ const agregarRegistro = async () => {
   }
 }
 
+const normText = (v: unknown) => String(v ?? '').trim().toUpperCase()
+const normTipo = (v: unknown) => String(v ?? '').trim().toLowerCase()
+
 // Helpers para la grilla
 function valorCelda(concepto: string, turno: string): number | null {
-  const regs = registros.value.filter(r => r.Concepto === concepto && r.Turno === turno)
+  const targetC = normText(concepto)
+  const targetT = normText(turno)
+  const regs = registros.value.filter(r => normText(r.Concepto) === targetC && normText(r.Turno) === targetT)
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 }
 
 function totalConcepto(concepto: string): number | null {
-  const regs = registros.value.filter(r => r.Concepto === concepto)
+  const targetC = normText(concepto)
+  const regs = registros.value.filter(r => normText(r.Concepto) === targetC)
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 }
 
 function totalTurnoIngreso(turno: string): number | null {
-  const regs = registros.value.filter(r => r.Tipo === 'ingreso' && r.Turno === turno)
+  const targetT = normText(turno)
+  const regs = registros.value.filter(r => normTipo(r.Tipo) === 'ingreso' && normText(r.Turno) === targetT)
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 }
 
 function totalTurnoEgreso(turno: string): number | null {
-  const regs = registros.value.filter(r => r.Tipo === 'egreso' && r.Turno === turno)
+  const targetT = normText(turno)
+  const regs = registros.value.filter(r => normTipo(r.Tipo) === 'egreso' && normText(r.Turno) === targetT)
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 }
 
 const totalIngresos = computed(() => {
-  const regs = registros.value.filter(r => r.Tipo === 'ingreso')
+  const regs = registros.value.filter(r => normTipo(r.Tipo) === 'ingreso')
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 })
 
 const totalEgresos = computed(() => {
-  const regs = registros.value.filter(r => r.Tipo === 'egreso')
+  const regs = registros.value.filter(r => normTipo(r.Tipo) === 'egreso')
   if (!regs.length) return null
   return regs.reduce((sum, r) => sum + Number(r.Cantidad || 0), 0)
 })
@@ -354,10 +374,17 @@ function balanceTurno(turno: string): string {
   return (ing - egr).toFixed(2)
 }
 
-watch(() => props.isOpen, (v) => {
-  if (v) {
+watch([() => props.isOpen, () => props.idCuenta], ([open]) => {
+  if (open) {
+    fechaSeleccionada.value = fechaLocal()
     fetchRegistros()
     fetchHistorialVitals()
   }
 }, { immediate: true })
+
+watch(fechaSeleccionada, () => {
+  if (props.isOpen) {
+    fetchRegistros()
+  }
+})
 </script>

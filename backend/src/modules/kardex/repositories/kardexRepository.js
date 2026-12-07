@@ -12,6 +12,7 @@ const { executeProcedure } = require('../../../../dbHelper');
 
 async function guardarRegistro(registro) {
     const result = await executeProcedure('dbo.usp_GuardarKardexEnfermeria', [
+        { name: 'IdNota', type: sql.Int, value: registro.idNota ?? null },
         { name: 'IdCuenta', type: sql.Int, value: registro.idCuenta },
         { name: 'IdServicio', type: sql.Int, value: registro.idServicio },
         { name: 'Fecha', type: sql.Date, value: registro.fecha },
@@ -26,10 +27,15 @@ async function guardarRegistro(registro) {
         { name: 'Estado', type: sql.VarChar(20), value: registro.estado },
         { name: 'Observacion', type: sql.NVarChar(1000), value: registro.observacion },
         { name: 'IdEmpleado', type: sql.Int, value: registro.idEmpleado },
-        { name: 'Responsable', type: sql.NVarChar(120), value: registro.responsable },
     ]);
 
-    return { success: true, id: result.recordset[0].IdKardex };
+    const row = result.recordset?.[0];
+    return {
+        success: true,
+        id: row?.IdKardex ?? null,
+        idKardex: row?.IdKardex ?? null,
+        idDetalle: row?.IdDetalle ?? null,
+    };
 }
 
 /**

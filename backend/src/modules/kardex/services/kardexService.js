@@ -116,6 +116,7 @@ function validarRegistro(input = {}) {
     const turno = String(input.turno || '').trim().toUpperCase();
     const fecha = input.fecha;
     const registro = {
+        idNota: idPositivo(input.idNota, 'nota'),
         idPaciente: idPositivo(input.idPaciente, 'paciente', true),
         idCuenta: idPositivo(input.idCuenta, 'atención', true),
         idServicio: idPositivo(input.idServicio, 'servicio'),
@@ -131,7 +132,6 @@ function validarRegistro(input = {}) {
         horaProgramada: null,
         estado: null,
         observacion: null,
-        responsable: textoObligatorio(input.responsable, 'responsable', 120),
     };
 
     if (!fechaValida(fecha)) throw errorEntrada('La fecha debe tener el formato AAAA-MM-DD.');

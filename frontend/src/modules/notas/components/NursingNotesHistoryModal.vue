@@ -129,7 +129,7 @@
                   <template v-if="seccion.label === 'P · Plan'">
                     <p v-if="selectedPainFace" class="mt-2 flex items-center gap-1.5 text-xs font-semibold text-sky-800">
                       <WongBakerFace :score="selectedPainFace.score" size-class="h-4 w-4" />
-                      Escala Wong-Baker: {{ selectedPainFace.score }}/10 — {{ selectedPainFace.meaning }}
+                      Dolor inicial (Wong-Baker): {{ selectedPainFace.score }}/10 — {{ selectedPainFace.meaning }}
                     </p>
                     <div v-if="selectedNote?.serviciosPlanificados?.length" class="mt-2">
                       <h4 class="text-xs font-bold text-slate-800">Servicios CPT planificados</h4>
@@ -141,6 +141,12 @@
                         </li>
                       </ul>
                     </div>
+                  </template>
+                  <template v-else-if="seccion.label === 'E · Evaluación'">
+                    <p v-if="selectedEvalPainFace" class="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                      <WongBakerFace :score="selectedEvalPainFace.score" size-class="h-4 w-4" />
+                      Dolor final (Wong-Baker): {{ selectedEvalPainFace.score }}/10 — {{ selectedEvalPainFace.meaning }}
+                    </p>
                   </template>
                 </div>
               </section>
@@ -214,7 +220,12 @@ const selectedAdditionalFields = computed(() => selectedNote.value ? camposAdici
 const selectedPainFace = computed(() => {
   const nota = selectedNote.value
   if (!nota) return null
-  return wongBakerFace(nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''))
+  return wongBakerFace(nota.wongBakerInicio ?? nota.wongBakerScore ?? extractWongBakerScore(nota.plan || ''))
+})
+const selectedEvalPainFace = computed(() => {
+  const nota = selectedNote.value
+  if (!nota) return null
+  return wongBakerFace(nota.wongBakerEvaluacion ?? null)
 })
 
 watch(

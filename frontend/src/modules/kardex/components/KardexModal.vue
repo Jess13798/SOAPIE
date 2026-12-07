@@ -128,7 +128,7 @@
             <p v-else-if="errorCarga" role="alert" class="rounded-md bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ errorCarga }}</p>
             <p v-else-if="!registros.length" class="rounded-md bg-slate-50 px-3 py-8 text-center text-xs text-slate-500">No hay registros para esta fecha.</p>
             <ol v-else class="max-h-[28rem] space-y-3 overflow-y-auto pr-1">
-              <li v-for="registro in registros" :key="registro.IdKardex" class="rounded-lg border border-slate-200 p-3">
+              <li v-for="registro in registros" :key="`${registro.Categoria}-${registro.IdDetalle ?? registro.IdKardex}`" class="rounded-lg border border-slate-200 p-3">
                 <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase text-slate-500">
                     <span class="h-2 w-2 rounded-full" :class="registro.Categoria === 'MEDICAMENTO' ? 'bg-indigo-500' : 'bg-emerald-500'"></span>
@@ -142,7 +142,7 @@
                   <p class="mt-1 text-xs text-slate-600">{{ registro.Via }} · {{ registro.Frecuencia }} · {{ registro.HoraProgramada }}</p>
                 </template>
                 <p v-if="registro.Observacion" class="mt-2 whitespace-pre-wrap border-l-2 border-amber-300 pl-2 text-xs text-slate-600">{{ registro.Observacion }}</p>
-                <p class="mt-2 text-[10px] text-slate-400">{{ formatoFechaHora(registro.FechaHora) }} · {{ registro.Responsable }}</p>
+                <p class="mt-2 text-[10px] text-slate-400">{{ formatoFechaHora(registro.FechaHora) }}<template v-if="registro.Responsable"> · {{ registro.Responsable }}</template></p>
               </li>
             </ol>
           </section>
@@ -162,6 +162,7 @@ const props = defineProps<{
   isOpen: boolean
   idCuenta: string | number
   patient: Patient
+  idNota?: string | number | null
 }>()
 
 defineEmits<{ close: [] }>()
@@ -224,11 +225,11 @@ async function guardar() {
   guardando.value = true
   try {
     await kardexService.guardarRegistro({
+      idNota: props.idNota ?? null,
       idPaciente: props.patient.id,
       idCuenta: props.idCuenta,
       idServicio: props.patient.servicioId,
       idEmpleado: sessionStorage.getItem('idEmpleado'),
-      responsable: responsable.value,
       fecha: fecha.value,
       turno: turno.value,
       categoria: categoria.value,

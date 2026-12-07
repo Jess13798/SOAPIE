@@ -88,7 +88,7 @@
           <p class="text-sm leading-relaxed text-slate-600">{{ planText }}</p>
           <p v-if="painFace" class="mt-1 flex items-center gap-1.5 text-xs font-semibold text-sky-800">
             <WongBakerFace :score="painFace.score" size-class="h-4 w-4" />
-            Escala Wong-Baker: {{ painFace.score }}/10 — {{ painFace.meaning }}
+            Dolor inicial (Wong-Baker): {{ painFace.score }}/10 — {{ painFace.meaning }}
           </p>
           <ul v-if="nota.serviciosPlanificados?.length" class="mt-2 space-y-1 text-xs text-slate-600">
             <li v-for="servicio in nota.serviciosPlanificados" :key="servicio.id">
@@ -105,6 +105,10 @@
         <div>
           <h4 class="text-[11px] font-bold uppercase tracking-wider text-teal-600 mb-1">E – Evaluación</h4>
           <p class="text-sm leading-relaxed text-slate-600">{{ nota.evaluacion }}</p>
+          <p v-if="evalPainFace" class="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+            <WongBakerFace :score="evalPainFace.score" size-class="h-4 w-4" />
+            Dolor final (Wong-Baker): {{ evalPainFace.score }}/10 — {{ evalPainFace.meaning }}
+          </p>
         </div>
 
 
@@ -140,8 +144,9 @@ const props = defineProps<{
 const patient = computed(() => props.pacientes?.find((p: Patient) => String(p.id) === String(props.nota.pacienteId)))
 const planText = computed(() => removeWongBakerMarker(props.nota.plan || ''))
 const painFace = computed(() => wongBakerFace(
-  props.nota.wongBakerScore ?? extractWongBakerScore(props.nota.plan || ''),
+  props.nota.wongBakerInicio ?? props.nota.wongBakerScore ?? extractWongBakerScore(props.nota.plan || ''),
 ))
+const evalPainFace = computed(() => wongBakerFace(props.nota.wongBakerEvaluacion ?? null))
 
 const tipoLabels: Record<string, string> = {
   valoracion: 'Valoracion',
