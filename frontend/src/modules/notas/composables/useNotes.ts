@@ -310,6 +310,7 @@ export function useNotes(pacientes: Ref<Patient[]>, servicioSeleccionado?: Ref<s
         horaFirmada: data.horaFirmada,
         isFirmada: data.isFirmada,
         id: String(data.id),
+        idNotaEnfermeria: data.idNotaEnfermeria ?? nota.idNotaEnfermeria ?? null,
         servicioId: data.servicioId ?? (Number(servicioId) || null),
         serviciosPlanificados: data.serviciosPlanificados ?? nota.serviciosPlanificados ?? [],
         estadoGuardado: 'guardada' as const,

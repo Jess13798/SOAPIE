@@ -244,6 +244,7 @@ export const notasService = {
     guardarNota(nota: Partial<NotaEnfermeria>): Promise<{
         success: boolean
         id: string | number
+        idNotaEnfermeria?: number | null
         turno?: 'dia' | 'noche'
         vitalesRegistrados?: boolean
         servicioId?: number | null
@@ -257,6 +258,7 @@ export const notasService = {
         return request<{
             success: boolean
             id: string | number
+            idNotaEnfermeria?: number | null
             turno?: 'dia' | 'noche'
             vitalesRegistrados?: boolean
             servicioId?: number | null
