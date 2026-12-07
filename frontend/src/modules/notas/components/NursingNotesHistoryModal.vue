@@ -93,8 +93,7 @@
               <header class="border-b-2 border-slate-800 pb-4">
                 <p class="text-center text-lg font-black uppercase tracking-widest text-slate-900">Nota de enfermería</p>
                 <p class="mt-1 text-center text-xs font-semibold uppercase text-slate-600">
-                  {{ serviceLabel(selectedNote) }}
-                  <span v-if="serviceContext(selectedNote)"> · {{ serviceContext(selectedNote) }}</span>
+                  Servicio - {{ serviceLabel(selectedNote) }}
                 </p>
                 <div class="mt-4 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
                   <p><strong>Paciente:</strong> {{ patientName }}</p>
@@ -258,11 +257,6 @@ function formatHour(hora?: string) {
 
 function serviceLabel(nota: NotaEnfermeria) {
   return nota.servicio?.trim() || (nota.servicioId ? `Servicio ${nota.servicioId}` : 'Servicio no registrado')
-}
-
-function serviceContext(nota: NotaEnfermeria) {
-  if (nota.servicioId == null || props.patient.servicioId == null) return ''
-  return Number(nota.servicioId) === Number(props.patient.servicioId) ? 'Servicio actual' : 'Otro servicio'
 }
 
 function secciones(nota: NotaEnfermeria) {

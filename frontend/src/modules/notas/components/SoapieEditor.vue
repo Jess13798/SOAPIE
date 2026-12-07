@@ -94,7 +94,7 @@
           </div>
         </fieldset>
 
-        <!-- Panel contextual siempre visible debajo del texto (NANDA en A, Servicios CPT en P) -->
+        <!-- Panel contextual debajo del texto (NANDA en A, Servicios CPT en P) -->
         <div
           v-if="$slots[`after-${tab.id}`]"
           class="border-t border-slate-100 bg-slate-50/50 p-3"

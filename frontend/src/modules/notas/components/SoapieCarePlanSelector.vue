@@ -2,16 +2,26 @@
 
 <template>
   <section v-if="section === 'a'" class="space-y-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-    <div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <h3 class="text-xs font-black uppercase tracking-wide text-slate-800">
         Diagnósticos NANDA (opcional)
       </h3>
-      <p class="mt-0.5 text-xs text-slate-600">Busque y seleccione uno o más diagnósticos de enfermería NANDA si aplica.</p>
+      <button
+        v-if="!disabled"
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-sky-700 active:bg-sky-800"
+        :aria-expanded="mostrarBuscador"
+        aria-label="Agregar diagnóstico NANDA"
+        @click="toggleBuscador"
+      >
+        <span class="text-base font-black leading-none">+</span>
+        <span>Agregar NANDA</span>
+      </button>
     </div>
+    <p class="text-xs text-slate-600">Busque y seleccione uno o más diagnósticos de enfermería NANDA si aplica.</p>
 
-    <div v-if="section === 'a'" class="relative">
+    <div v-if="section === 'a' && mostrarBuscador" class="relative">
       <label for="buscar-nanda" class="sr-only">Buscar diagnóstico NANDA por código o texto</label>
-      <!-- El campo actúa de interruptor: un clic sobre él abre o contrae la lista. -->
       <input
         id="buscar-nanda"
         ref="buscadorRef"
@@ -26,7 +36,7 @@
         :aria-expanded="mostrarResultados"
         placeholder="Buscar diagnóstico NANDA por código o texto"
         class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:bg-slate-100"
-        @click="alternarResultados"
+        @focus="mostrarResultados = true"
         @keydown.esc="mostrarResultados = false"
       />
       <!-- El desplegable se teleporta al body: dentro del modal queda atrapado por
@@ -117,7 +127,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Search } from 'lucide-vue-next'
 import type { PlanCuidadoNota } from '@/types'
 import { catalogosService, type NandaConInterrelaciones } from '@/services/api'
 import { NIC_ESTADOS, estadoNic, type NicEstado } from '../planCuidados'
@@ -136,6 +145,7 @@ const texto = ref('')
 const diagnosticos = ref<NandaConInterrelaciones[]>([])
 const loading = ref(false)
 const error = ref('')
+const mostrarBuscador = ref(false)
 const mostrarResultados = ref(false)
 const selectedPlans = computed(() => props.modelValue || [])
 
@@ -167,10 +177,15 @@ function actualizarPosicion() {
   }
 }
 
-// Abre si está contraída y viceversa. Es la acción del campo y del botón de la
-// lupa: así siempre hay una forma explícita de desplegar y de contraer.
-function alternarResultados() {
-  mostrarResultados.value = !mostrarResultados.value
+function toggleBuscador() {
+  mostrarBuscador.value = !mostrarBuscador.value
+  mostrarResultados.value = mostrarBuscador.value
+  if (mostrarBuscador.value) {
+    void nextTick(() => {
+      actualizarPosicion()
+      buscadorRef.value?.focus()
+    })
+  }
 }
 
 const sectionCopy: Record<string, { title: string; description: string }> = {

@@ -24,7 +24,7 @@
         @click="toggleBuscador"
       >
         <span class="text-base font-black leading-none">+</span>
-        <span>Agregar servicio</span>
+        <span>Añadir CPT</span>
       </button>
     </div>
 

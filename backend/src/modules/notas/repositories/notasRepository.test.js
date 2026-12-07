@@ -288,6 +288,9 @@ test('obtenerNotas groups selected NOC and NIC under each note diagnosis', async
                 IdNotaEnfermeria: 81,
                 IdPaciente: 100,
                 IdCuenta: 200,
+                IdServicio: 218,
+                NombreServicio: 'Hospitalización Cirugía',
+                EnfermeraNombre: 'Sánchez Sánchez Hilda Yolanda',
                 Fecha_Hora_Inicio: new Date('2026-10-09T12:00:00Z'),
                 IdSignoVital: 5,
                 Temperatura: 36.7,
@@ -322,6 +325,9 @@ test('obtenerNotas groups selected NOC and NIC under each note diagnosis', async
     const [nota] = await notasService.obtenerNotas();
 
     assert.equal(nota.id, '81');
+    assert.equal(nota.servicioId, 218);
+    assert.equal(nota.servicio, 'Hospitalización Cirugía');
+    assert.equal(nota.enfermera, 'Sánchez Sánchez Hilda Yolanda');
     assert.equal(nota.signosVitales.temperatura, '36.7');
     assert.equal(nota.planCuidados.length, 1);
     assert.equal(nota.planCuidados[0].comentario, 'Hallazgo asociado al diagnóstico');
